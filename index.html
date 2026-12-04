@@ -1,0 +1,2432 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10141d">
+  <title>Meu Espaço — painel flutuante</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --ink: #f5f4f1;
+      --muted: #9da3b0;
+      --line: rgba(255,255,255,.1);
+      --panel: #1c212d;
+      --accent: #c4f06b;
+      --accent-ink: #17200b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      overflow: hidden;
+      color: var(--ink);
+      background: #10141d;
+    }
+
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+
+    .app {
+      min-height: 100vh;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 18% 0%, rgba(80,100,145,.19), transparent 38%),
+        radial-gradient(ellipse at 92% 90%, rgba(105,126,69,.12), transparent 36%),
+        #10141d;
+      transition: background .25s ease;
+    }
+
+    .app.no-background {
+      background-color: transparent;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,.025) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,.025) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,.025) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.025) 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+
+    .topbar {
+      height: 72px;
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 0 34px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      background: rgba(16,20,29,.42);
+      backdrop-filter: blur(14px);
+    }
+    .dashboard-tabs {
+      height: 48px;
+      position: relative;
+      z-index: 19;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      padding: 0 34px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      background: rgba(16,20,29,.28);
+    }
+    .dashboard-tab {
+      position: relative;
+      min-width: 132px;
+      padding: 0 14px;
+      border: 0;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+      text-transform: capitalize;
+    }
+    .dashboard-tab[aria-selected="true"] { color: var(--ink); }
+    .dashboard-tab[aria-selected="true"]::after {
+      position: absolute;
+      right: 12px;
+      bottom: 0;
+      left: 12px;
+      height: 2px;
+      background: var(--accent);
+      content: "";
+    }
+    .dashboard-tabs-spacer { flex: 1; }
+    .settings-trigger { align-self: center; }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      color: var(--accent-ink);
+      background: var(--accent);
+      font-size: 18px;
+      font-weight: 900;
+    }
+    .brand-name { font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
+    .brand-caption { margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 37px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255,255,255,.045);
+      color: var(--ink);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      transition: background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .button:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.2); }
+    .button:active { transform: scale(.98); }
+    .button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+    .button.primary:hover { background: #d3fa87; }
+    .button.icon { width: 30px; min-height: 30px; padding: 0; border-radius: 8px; }
+
+    .stage {
+      position: absolute;
+      inset: 120px 0 0;
+      overflow: auto;
+      padding: 22px 24px 32px;
+    }
+
+    .tab-panel[hidden] { display: none !important; }
+    .features-heading { width: 100%; margin: 0 0 18px; }
+    .features-heading h1 { margin: 0; font-size: 20px; letter-spacing: -.025em; }
+    .features-heading p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+    .widget-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+      align-items: start;
+      gap: 18px;
+      width: 100%;
+    }
+    .feature-list { display: grid; gap: 10px; width: 100%; }
+    .feature-row {
+      display: grid;
+      grid-template-columns: minmax(190px, 1fr) minmax(170px, auto) auto;
+      align-items: center;
+      gap: 18px;
+      width: 100%;
+      min-height: 76px;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255,255,255,.035);
+    }
+    .feature-row-name { display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 700; }
+    .feature-row-description { margin: 5px 0 0 27px; color: var(--muted); font-size: 11px; }
+    .feature-row-toggle { display: flex; align-items: center; gap: 9px; color: var(--ink); cursor: pointer; font-size: 12px; }
+    .feature-row-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+    .feature-row .widget-popout-toggle { min-width: 100px; min-height: 35px; font-size: 11px; }
+    #all-panel #all-widget-grid { display: none !important; }
+    body.detached-page #all-panel #all-widget-grid { display: block !important; }
+    .widget {
+      position: relative;
+      width: auto;
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 16px;
+      background: var(--panel);
+      box-shadow: 0 18px 55px rgba(0,0,0,.24);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      transition: background .2s ease, border-color .2s ease;
+    }
+    .no-background .widget {
+      border-color: rgba(255,255,255,.25);
+    }
+
+    .widget-header {
+      min-height: 49px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      cursor: default;
+      user-select: none;
+      touch-action: auto;
+    }
+    .widget-title { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; }
+    .widget-icon { color: var(--accent); font-size: 15px; }
+    .drag-label { color: #777e8d; font-size: 10px; font-weight: 500; }
+    .widget:not(.detached-content) .drag-label { display: none; }
+    .widget-header-actions { display: flex; align-items: center; gap: 8px; }
+    .widget-popout-toggle {
+      min-height: 27px;
+      padding: 0 8px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 8px;
+      color: var(--ink);
+      background: rgba(127,127,127,.12);
+      cursor: pointer;
+      font: inherit;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .widget-popout-toggle:hover { background: rgba(255,255,255,.1); }
+    .widget-popout-toggle:disabled { cursor: wait; opacity: .6; }
+    .widget-content { padding: 17px; }
+
+    .dashboard-home #clock-widget {
+      grid-column: 1 / -1;
+      overflow: visible;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .dashboard-home #clock-widget .widget-header {
+      position: absolute;
+      z-index: 2;
+      top: 4px;
+      right: 4px;
+      width: auto;
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+    }
+    .dashboard-home #clock-widget .widget-title,
+    .dashboard-home #clock-widget .drag-label { display: none; }
+    .dashboard-home #clock-widget .widget-content {
+      padding: clamp(18px, 4vh, 38px) 12px;
+      text-align: center;
+    }
+    .dashboard-home #clock-widget .clock-time {
+      font-size: clamp(64px, 10vw, 122px);
+      letter-spacing: -.075em;
+    }
+    .dashboard-home #clock-widget .clock-date { margin-top: 15px; font-size: 15px; }
+    .dashboard-home #clock-widget .clock-divider,
+    .dashboard-home #clock-widget .clock-foot { display: none; }
+    .dashboard-home #tasks-widget {
+      grid-column: 1 / -1;
+      width: 100%;
+    }
+    .light .dashboard-home #clock-widget { background: transparent; box-shadow: none; }
+
+    .clock-time { font-size: 49px; font-weight: 650; letter-spacing: -.065em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .clock-date { margin-top: 10px; color: #aeb4c0; font-size: 13px; text-transform: capitalize; }
+    .clock-divider { height: 1px; margin: 18px 0 12px; background: rgba(255,255,255,.08); }
+    .clock-foot { display: flex; justify-content: space-between; color: #858c99; font-size: 10px; }
+    .live-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); }
+
+    .note-toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .note-format-button {
+      min-width: 29px;
+      min-height: 27px;
+      padding: 0 7px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      color: var(--ink);
+      background: rgba(127,127,127,.1);
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .note-format-button:hover { background: rgba(127,127,127,.2); }
+    .note-area {
+      width: 100%;
+      min-height: 144px;
+      max-height: 320px;
+      overflow: auto;
+      border: 0;
+      outline: 0;
+      color: var(--ink);
+      background: transparent;
+      font-size: 13px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .note-area:empty::before { color: #747b89; content: attr(data-placeholder); pointer-events: none; }
+    .note-area h2, .note-area h3 { margin: 4px 0; line-height: 1.3; }
+    .note-area p { margin: 0 0 6px; }
+    .note-area ul, .note-area ol { margin: 4px 0; padding-left: 22px; }
+    .save-state { margin-top: 8px; color: #858c99; font-size: 10px; }
+    .note-archive { margin-top: 13px; border-top: 1px solid var(--line); }
+    .note-archive summary { padding-top: 10px; color: var(--muted); cursor: pointer; font-size: 11px; }
+    .note-archive-list { display: grid; gap: 7px; max-height: 150px; margin-top: 9px; overflow-y: auto; }
+    .saved-note-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+    .saved-note-preview { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-note-open { min-height: 28px; padding: 0 8px; font-size: 10px; }
+    .note-file-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .note-file-actions .button { flex: 1; }
+    .tool-options { display: grid; gap: 11px; }
+    .tool-options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+    .tool-label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
+    .tool-input {
+      width: 100%;
+      min-height: 35px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: rgba(127,127,127,.1);
+    }
+    .tool-check { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 11px; }
+    .tool-check input { accent-color: var(--accent); }
+    .tool-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tool-output {
+      min-height: 42px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+      color: var(--ink);
+      background: rgba(127,127,127,.08);
+      font: 13px ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .dice-total { margin: 4px 0; color: var(--accent); text-align: center; font-size: 31px; font-weight: 750; }
+    .dice-rolls { min-height: 18px; color: var(--muted); text-align: center; font-size: 11px; }
+    .browser-widget-description { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .settings-dialog {
+      width: min(440px, calc(100vw - 32px));
+      max-width: 440px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      color: var(--ink);
+      background: var(--panel);
+      box-shadow: 0 24px 80px rgba(0,0,0,.4);
+    }
+    .settings-dialog::backdrop { background: rgba(5,8,13,.62); backdrop-filter: blur(4px); }
+    .settings-panel { padding: 20px; }
+    .settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .settings-heading h2 { margin: 0; font-size: 17px; }
+    .appearance-settings { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+    .appearance-settings h3 { margin: 0 0 5px; font-size: 13px; }
+    .appearance-description { margin: 0 0 12px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .appearance-image-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .appearance-image-actions .button { flex: 1; }
+    .appearance-status { min-height: 16px; margin: 8px 0 12px; color: var(--muted); font-size: 10px; }
+    .appearance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 12px; }
+    .appearance-control { display: grid; align-content: start; gap: 6px; color: var(--muted); font-size: 11px; }
+    .appearance-control select { width: 100%; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--panel); }
+    .appearance-control input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .appearance-control input[type="color"] { width: 100%; height: 32px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .settings-description { margin: 10px 0 18px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .settings-label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 650; }
+    .shortcut-capture { width: 100%; min-height: 48px; border: 1px dashed var(--line); border-radius: 10px; color: var(--ink); background: rgba(127,127,127,.1); cursor: pointer; font-size: 14px; font-weight: 700; }
+    .settings-status { min-height: 17px; margin: 9px 0; color: var(--muted); font-size: 11px; }
+    .settings-status.error { color: #ff8c8c; }
+    .transparency-setting { display: flex; align-items: flex-start; gap: 9px; margin: 15px 0; color: var(--ink); font-size: 12px; line-height: 1.45; }
+    .transparency-setting input { margin: 1px 0 0; accent-color: var(--accent); }
+    .settings-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+    .settings-actions-end { display: flex; gap: 8px; }
+    .transparent-widgets .widget,
+    .transparent-widgets .floating-media {
+      background: rgba(28,33,45,.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    body.light .transparent-widgets .widget,
+    body.light .transparent-widgets .floating-media {
+      background: rgba(250,250,247,.82);
+    }
+
+    .task-form { display: flex; gap: 8px; margin-bottom: 13px; }
+    .task-input {
+      flex: 1;
+      width: 0;
+      min-height: 38px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      outline: 0;
+      color: var(--ink);
+      background: rgba(0,0,0,.13);
+      font-size: 12px;
+    }
+    .task-input:focus { border-color: rgba(196,240,107,.65); }
+    .task-list { display: grid; gap: 7px; max-height: 180px; overflow-y: auto; }
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 34px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(255,255,255,.035);
+      font-size: 12px;
+    }
+    .task-row input { accent-color: var(--accent); }
+    .task-row.done .task-text { color: #777e8d; text-decoration: line-through; }
+    .task-text { flex: 1; overflow-wrap: anywhere; }
+    .task-delete { border: 0; color: #858c99; background: transparent; cursor: pointer; font-size: 16px; }
+    .task-delete:hover { color: #ff8c8c; }
+    .empty-tasks { padding: 8px 0; color: #858c99; font-size: 11px; }
+
+    .media-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .media-caption { color: #a0a6b2; font-size: 11px; }
+    .media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 200px; overflow-y: auto; }
+    .media-item {
+      position: relative;
+      min-width: 0;
+      aspect-ratio: 1;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 10px;
+      background: rgba(0,0,0,.2);
+    }
+    .media-item img, .media-item video { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .media-item video { object-fit: contain; }
+    .media-name {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      overflow: hidden;
+      padding: 18px 6px 6px;
+      color: white;
+      background: linear-gradient(transparent, rgba(0,0,0,.75));
+      font-size: 9px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .media-remove {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 23px;
+      height: 23px;
+      border: 0;
+      border-radius: 7px;
+      color: white;
+      background: rgba(0,0,0,.6);
+      cursor: pointer;
+    }
+    .media-popout {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 23px;
+      height: 23px;
+      border: 0;
+      border-radius: 7px;
+      color: white;
+      background: rgba(0,0,0,.6);
+      cursor: pointer;
+    }
+    .media-item[draggable="true"] { cursor: grab; }
+    .floating-media {
+      position: absolute;
+      z-index: 8;
+      width: 280px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 12px;
+      background: var(--panel);
+      box-shadow: 0 16px 42px rgba(0,0,0,.3);
+      backdrop-filter: blur(14px);
+    }
+    .floating-media.sticker-media {
+      overflow: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .floating-media-header {
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 8px 4px 12px;
+      border-bottom: 1px solid var(--line);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .sticker-media .floating-media-header {
+      position: absolute;
+      z-index: 2;
+      top: 4px;
+      right: 4px;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s ease;
+    }
+    body.light .transparent-widgets .floating-media.sticker-media { background: transparent; }
+    .sticker-media:hover .floating-media-header,
+    .sticker-media:focus-within .floating-media-header { opacity: 1; pointer-events: auto; }
+    .floating-media-header:active { cursor: grabbing; }
+    .floating-media-title {
+      overflow: hidden;
+      color: var(--ink);
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sticker-media .floating-media-title { display: none; }
+    .floating-media-close {
+      flex: 0 0 27px;
+      width: 27px;
+      height: 27px;
+      border: 0;
+      border-radius: 7px;
+      color: var(--ink);
+      background: rgba(127,127,127,.15);
+      cursor: pointer;
+      font-size: 17px;
+    }
+    .sticker-media .floating-media-close { color: white; background: rgba(0,0,0,.62); }
+    .window-resize-handle {
+      position: absolute;
+      z-index: 5;
+      right: 2px;
+      bottom: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 0 0 10px 0;
+      cursor: nwse-resize;
+      touch-action: none;
+      -webkit-app-region: no-drag;
+    }
+    .window-resize-handle::after {
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      width: 9px;
+      height: 9px;
+      background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(180,185,196,.75) 3px 4px);
+      content: "";
+      pointer-events: none;
+    }
+    .floating-media-body { padding: 6px; background: rgba(0,0,0,.12); }
+    .sticker-media .floating-media-body { padding: 0; background: transparent; }
+    .floating-media-body img, .floating-media-body video {
+      display: block;
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+    }
+    .sticker-media .floating-media-body img { max-height: calc(100vh - 100px); }
+    .stage.drop-active::after {
+      position: absolute;
+      z-index: 30;
+      inset: 12px;
+      display: grid;
+      place-items: center;
+      border: 2px dashed var(--accent);
+      border-radius: 18px;
+      color: var(--ink);
+      background: rgba(15,18,24,.76);
+      content: "Solte aqui para criar uma janela flutuante";
+      font-size: 15px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    .media-empty {
+      grid-column: 1 / -1;
+      min-height: 100px;
+      display: grid;
+      place-items: center;
+      padding: 12px;
+      border: 1px dashed rgba(255,255,255,.15);
+      border-radius: 10px;
+      color: #8d94a2;
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 50;
+      right: 22px;
+      bottom: 20px;
+      max-width: min(390px, calc(100vw - 44px));
+      padding: 11px 15px;
+      transform: translateY(12px);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: var(--ink);
+      background: #282e3a;
+      box-shadow: 0 12px 32px rgba(0,0,0,.25);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    #detach-widgets[hidden],
+    #settings-open[hidden] { display: none; }
+    body.detached-page {
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: transparent !important;
+    }
+    body.detached-page .app {
+      width: 100vw;
+      height: 100vh;
+      min-height: 0;
+      overflow: hidden;
+      background: transparent !important;
+    }
+    body.detached-page .topbar,
+    body.detached-page .dashboard-tabs,
+    body.detached-page #toast { display: none !important; }
+    body.detached-page .stage {
+      position: absolute;
+      inset: 0;
+      display: block;
+      overflow: visible;
+      padding: 0;
+    }
+    body.detached-page #main-panel { display: block !important; }
+    body.detached-page #all-panel { display: none !important; }
+    body.detached-page .widget-grid { display: block; }
+    body.detached-page .features-heading { display: none !important; }
+    body.detached-page .feature-list { display: none !important; }
+    body.detached-page .widget:not(.detached-content) { display: none !important; }
+    body.detached-page .widget.detached-content {
+      position: relative;
+      inset: auto;
+      width: 100%;
+      height: 100vh;
+      max-height: 100vh;
+      overflow: auto;
+      border-radius: 12px;
+      background: #1c212d;
+      box-shadow: 0 12px 38px rgba(0,0,0,.24);
+    }
+    body.detached-page .dashboard-home #clock-widget {
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 12px;
+      background: #1c212d;
+      box-shadow: 0 12px 38px rgba(0,0,0,.24);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    body.detached-page .dashboard-home #clock-widget .widget-header {
+      position: relative;
+      inset: auto;
+      width: auto;
+      height: auto;
+      min-height: 49px;
+      padding: 0 14px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    body.detached-page .dashboard-home #clock-widget .widget-title { display: flex; }
+    body.detached-page .dashboard-home #clock-widget .drag-label { display: inline; }
+    body.detached-page .dashboard-home #clock-widget .widget-content {
+      padding: 17px;
+      text-align: left;
+    }
+    body.detached-page .dashboard-home #clock-widget .clock-time {
+      font-size: 49px;
+      letter-spacing: -.065em;
+    }
+    body.detached-page .dashboard-home #clock-widget .clock-date {
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    body.detached-page .dashboard-home #clock-widget .clock-divider { display: block; }
+    body.detached-page .dashboard-home #clock-widget .clock-foot { display: flex; }
+    body.detached-page.transparent-widgets .dashboard-home #clock-widget {
+      background: rgba(28,33,45,.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    body.detached-page.light.transparent-widgets .dashboard-home #clock-widget {
+      background: rgba(250,250,247,.82);
+    }
+    body.detached-page.transparent-widgets .widget.detached-content {
+      background: rgba(28,33,45,.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    body.detached-page.light .widget.detached-content { background: #fafaf7; }
+    body.detached-page.light.transparent-widgets .widget.detached-content { background: rgba(250,250,247,.82); }
+    body.detached-page .widget-header { cursor: grab; touch-action: none; -webkit-app-region: drag; }
+    body.detached-page .widget-header:active { cursor: grabbing; }
+    body.detached-page button,
+    body.detached-page input,
+    body.detached-page textarea,
+    body.detached-page video,
+    body.detached-page [contenteditable="true"] { -webkit-app-region: no-drag; }
+    body.detached-page .detached-media-header { -webkit-app-region: drag; }
+    body.detached-page .detached-media-header button { -webkit-app-region: no-drag; }
+    body.detached-page .widget-popout-toggle { display: none; }
+    body.detached-page .drag-label { display: inline; }
+    .detached-window-close,
+    .detached-window-minimize {
+      width: 27px;
+      height: 27px;
+      flex: 0 0 27px;
+      padding: 0;
+      border: 0;
+      border-radius: 7px;
+      color: var(--ink);
+      background: rgba(127,127,127,.18);
+      cursor: pointer;
+      font-size: 17px;
+    }
+    .detached-window-minimize { margin-right: 4px; font-size: 16px; }
+    .detached-media-view {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 12px;
+      background: #1c212d;
+      box-shadow: 0 12px 38px rgba(0,0,0,.24);
+    }
+    body.transparent-widgets .detached-media-view {
+      background: rgba(28,33,45,.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    body.light .detached-media-view { background: #fafaf7; }
+    body.light.transparent-widgets .detached-media-view { background: rgba(250,250,247,.82); }
+    body.detached-page .detached-media-view.sticker-media-view {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      -webkit-app-region: drag;
+    }
+    .detached-media-header {
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px 5px 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--ink);
+      font-size: 11px;
+      user-select: none;
+    }
+    .detached-media-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detached-media-body { display: grid; min-height: 100px; place-items: center; padding: 8px; }
+    .sticker-media-view .detached-media-header {
+      position: absolute;
+      z-index: 2;
+      top: 4px;
+      right: 4px;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s ease;
+    }
+    .sticker-media-view:hover .detached-media-header,
+    .sticker-media-view:focus-within .detached-media-header { opacity: 1; pointer-events: auto; }
+    .sticker-media-view .detached-media-title { display: none; }
+    .sticker-media-view .detached-media-body { display: block; min-height: 0; padding: 0; }
+    .detached-media-body img,
+    .detached-media-body video {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 58px);
+      object-fit: contain;
+    }
+    .sticker-media-view .detached-media-body img {
+      width: 100%;
+      max-height: 100vh;
+    }
+    .sticker-media-view .window-resize-handle,
+    .sticker-media-view .window-resize-handle::after { opacity: 0; }
+    .sticker-media-view .window-resize-handle { -webkit-app-region: no-drag; }
+    .sticker-media-view:hover .window-resize-handle,
+    .sticker-media-view:hover .window-resize-handle::after { opacity: 1; }
+
+    .light {
+      color-scheme: light;
+      --ink: #242832;
+      --muted: #737b89;
+      --line: rgba(34,40,52,.12);
+      --panel: #fafaf7;
+      --accent: #b1dd54;
+      --accent-ink: #1c260d;
+    }
+    .light .app {
+      background:
+        radial-gradient(ellipse at 15% 0%, rgba(177,221,84,.18), transparent 37%),
+        radial-gradient(ellipse at 95% 85%, rgba(108,150,185,.15), transparent 38%),
+        #e9ece9;
+    }
+    .light .app.no-background { background-color: transparent; }
+    .app.has-wallpaper {
+      background-image:
+        linear-gradient(rgba(0,0,0,var(--wallpaper-shade,.28)), rgba(0,0,0,var(--wallpaper-shade,.28))),
+        var(--wallpaper-image);
+      background-size: 100% 100%, var(--wallpaper-size,cover);
+      background-position: center, center;
+      background-repeat: no-repeat, var(--wallpaper-repeat,no-repeat);
+    }
+    .app.no-background.has-wallpaper {
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,.025) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,.025) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,.025) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.025) 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      background-repeat: repeat;
+    }
+    .light .topbar { background: rgba(255,255,255,.45); border-color: rgba(30,35,45,.08); }
+    .light .widget { border-color: rgba(30,35,45,.1); box-shadow: 0 18px 45px rgba(36,45,56,.1); }
+    .light .widget-header { border-color: rgba(30,35,45,.08); }
+    .light .clock-date, .light .clock-foot, .light .save-state, .light .media-caption { color: #68717e; }
+    .light .clock-divider { background: rgba(30,35,45,.1); }
+    .light .task-input { background: rgba(255,255,255,.55); }
+    .light .task-row { background: rgba(30,35,45,.045); }
+    @media (max-width: 760px) {
+      body { overflow: auto; }
+      .app { min-height: 100vh; overflow: auto; }
+      .topbar { height: auto; min-height: 68px; padding: 12px 16px; }
+      .brand-caption { display: none; }
+      .top-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+      .top-actions .button { min-height: 34px; padding: 0 9px; font-size: 11px; }
+      .dashboard-tabs { height: 46px; gap: 2px; padding: 0 10px; }
+      .dashboard-tab { min-width: 0; padding: 0 10px; font-size: 11px; }
+      .stage { position: relative; inset: auto; min-height: calc(100vh - 114px); padding: 18px 14px 28px; overflow: visible; }
+      .widget-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+      .feature-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 11px; }
+      .feature-row-toggle { grid-column: 1; grid-row: 2; font-size: 11px; }
+      .feature-row .widget-popout-toggle { grid-column: 2; grid-row: 1 / 3; min-width: 88px; }
+      .features-heading h1 { font-size: 18px; }
+      .dashboard-home #clock-widget { grid-column: auto; }
+      .dashboard-home #clock-widget .clock-time { font-size: clamp(54px, 16vw, 82px); }
+      .widget, #clock-widget, #note-widget, #tasks-widget, #media-widget {
+        position: relative;
+        inset: auto;
+        width: 100%;
+      }
+      .widget-header-actions { gap: 5px; }
+      .media-grid { max-height: 280px; }
+      .floating-media {
+        position: relative;
+        top: auto !important;
+        left: auto !important;
+        width: 100%;
+        margin-top: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✳</div>
+        <div>
+          <div class="brand-name">Meu Espaço</div>
+          <div class="brand-caption">Seu cantinho para o dia a dia</div>
+        </div>
+      </div>
+      <nav class="top-actions" aria-label="Preferências da área de trabalho">
+        <button class="button primary" id="detach-widgets" type="button" title="Destacar todas as janelas flutuantes">⤢ Destacar todas</button>
+        <button class="button" id="background-toggle" type="button" aria-pressed="false">◐ Fundo ligado</button>
+        <button class="button" id="theme-toggle" type="button" aria-pressed="false">☼ Tema claro</button>
+      </nav>
+    </header>
+
+    <nav class="dashboard-tabs" id="dashboard-tabs" role="tablist" aria-label="Abas do painel">
+      <button class="dashboard-tab" id="main-tab" type="button" role="tab" aria-selected="true" aria-controls="main-panel">Aba principal</button>
+      <button class="dashboard-tab" id="all-tab" type="button" role="tab" aria-selected="false" aria-controls="all-panel" tabindex="-1">Todas as funcionalidades</button>
+      <span class="dashboard-tabs-spacer"></span>
+      <button class="button icon settings-trigger" id="settings-open" type="button" aria-label="Configurações" title="Configurações">⚙</button>
+    </nav>
+
+    <section class="stage" id="stage" aria-label="Área com janelas flutuantes">
+      <section class="tab-panel dashboard-home" id="main-panel" role="tabpanel" aria-labelledby="main-tab">
+        <div class="features-heading">
+          <h1>Funcionalidades da aba principal</h1>
+          <p>Escolha o que fica ativo ou destaque um item para abrir sua janela flutuante.</p>
+        </div>
+        <div class="feature-list" aria-label="Gerenciar funcionalidades da aba principal">
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">◷</span> Relógio</div>
+              <p class="feature-row-description">Hora, data e fuso horário.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="clock"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="clock" type="button" aria-label="Destacar o relógio">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▤</span> Bloco de notas</div>
+              <p class="feature-row-description">Anotações com formatação e arquivo.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="note"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="note" type="button" aria-label="Destacar o bloco de notas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">✓</span> Para hoje</div>
+              <p class="feature-row-description">Lista de tarefas do dia.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="tasks"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="tasks" type="button" aria-label="Destacar as tarefas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▧</span> Minha galeria</div>
+              <p class="feature-row-description">Imagens, GIFs e vídeos como adesivos.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="media"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="media" type="button" aria-label="Destacar a galeria">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">⌁</span> Gerador de senhas</div>
+              <p class="feature-row-description">Crie senhas aleatórias com opções de caracteres.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="password"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="password" type="button" aria-label="Destacar o gerador de senhas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">⚄</span> Dados de RPG</div>
+              <p class="feature-row-description">Role dados de quatro a cem lados.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="dice"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="dice" type="button" aria-label="Destacar os dados de RPG">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">↗</span> Navegador</div>
+              <p class="feature-row-description">Abra sites em uma janela flutuante.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="browser"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="browser" type="button" aria-label="Abrir o navegador flutuante">Abrir</button>
+          </article>
+        </div>
+        <div class="widget-grid" id="main-widget-grid"></div>
+      </section>
+      <section class="tab-panel" id="all-panel" role="tabpanel" aria-labelledby="all-tab" hidden>
+        <div class="features-heading">
+          <h1>Todas as funcionalidades</h1>
+          <p>Ative cada item na aba principal ou destaque-o para deixar aberto em uma janela própria.</p>
+        </div>
+        <div class="feature-list" aria-label="Gerenciar funcionalidades">
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">◷</span> Relógio</div>
+              <p class="feature-row-description">Hora, data e fuso horário.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="clock"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="clock" type="button" aria-label="Destacar o relógio">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▤</span> Bloco de notas</div>
+              <p class="feature-row-description">Anotações com formatação e arquivo.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="note"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="note" type="button" aria-label="Destacar o bloco de notas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">✓</span> Para hoje</div>
+              <p class="feature-row-description">Lista de tarefas do dia.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="tasks"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="tasks" type="button" aria-label="Destacar as tarefas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▧</span> Minha galeria</div>
+              <p class="feature-row-description">Imagens, GIFs e vídeos como adesivos.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="media"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="media" type="button" aria-label="Destacar a galeria">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">⌁</span> Gerador de senhas</div>
+              <p class="feature-row-description">Crie senhas aleatórias com opções de caracteres.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="password"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="password" type="button" aria-label="Destacar o gerador de senhas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">⚄</span> Dados de RPG</div>
+              <p class="feature-row-description">Role dados de quatro a cem lados.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="dice"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="dice" type="button" aria-label="Destacar os dados de RPG">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">↗</span> Navegador</div>
+              <p class="feature-row-description">Abra sites em uma janela flutuante.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="browser"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="browser" type="button" aria-label="Abrir o navegador flutuante">Abrir</button>
+          </article>
+        </div>
+        <div class="widget-grid" id="all-widget-grid">
+      <article class="widget" id="clock-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">◷</span> Relógio</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="clock" type="button" aria-label="Destacar o relógio" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <div class="clock-time" id="clock-time">00:00:00</div>
+          <div class="clock-date" id="clock-date"></div>
+          <div class="clock-divider"></div>
+          <div class="clock-foot"><span><span class="live-dot"></span>Atualizado ao vivo</span><span id="timezone"></span></div>
+        </div>
+      </article>
+
+      <article class="widget" id="note-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">▤</span> Bloco de notas</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="note" type="button" aria-label="Destacar o bloco de notas" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <div class="note-toolbar" role="toolbar" aria-label="Formatação da nota">
+            <button class="note-format-button" data-command="bold" type="button" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
+            <button class="note-format-button" data-command="italic" type="button" title="Itálico" aria-label="Itálico"><em>I</em></button>
+            <button class="note-format-button" data-command="underline" type="button" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
+            <button class="note-format-button" data-command="insertUnorderedList" type="button" title="Lista com marcadores" aria-label="Lista com marcadores">•</button>
+            <button class="note-format-button" data-command="insertOrderedList" type="button" title="Lista numerada" aria-label="Lista numerada">1.</button>
+            <button class="note-format-button" data-command="removeFormat" type="button" title="Remover formatação" aria-label="Remover formatação">Tx</button>
+          </div>
+          <div class="note-area" id="note" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Suas notas" data-placeholder="Anote uma ideia, um lembrete ou o que não pode esquecer..."></div>
+          <div class="save-state" id="save-state">Salvo neste dispositivo</div>
+          <div class="note-file-actions">
+            <button class="button" id="note-save-file" type="button">Salvar</button>
+            <button class="button" id="note-save-as" type="button">Salvar como...</button>
+          </div>
+          <details class="note-archive">
+            <summary>Notas guardadas (<span id="saved-note-count">0</span>)</summary>
+            <div class="note-archive-list" id="saved-note-list"></div>
+          </details>
+        </div>
+      </article>
+
+      <article class="widget" id="tasks-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">✓</span> Para hoje</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="tasks" type="button" aria-label="Destacar as tarefas" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <form class="task-form" id="task-form">
+            <input class="task-input" id="task-input" type="text" maxlength="120" placeholder="Adicionar uma tarefa..." aria-label="Nova tarefa">
+            <button class="button primary" type="submit" aria-label="Adicionar tarefa">+</button>
+          </form>
+          <div class="task-list" id="task-list"></div>
+        </div>
+      </article>
+
+      <article class="widget" id="media-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">▧</span> Minha galeria</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="media" type="button" aria-label="Destacar a galeria" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <div class="media-toolbar">
+            <span class="media-caption">Imagens, GIFs e vídeos do seu dispositivo</span>
+            <button class="button primary" id="add-media" type="button">＋ Adicionar</button>
+            <input id="media-input" type="file" accept="image/*,video/*" multiple hidden>
+          </div>
+          <div class="media-grid" id="media-grid"></div>
+        </div>
+      </article>
+      <article class="widget" id="password-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">⌁</span> Gerador de senhas</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="password" type="button" aria-label="Destacar o gerador de senhas" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <div class="tool-options">
+            <label class="tool-label" for="password-length">Comprimento (8 a 128 caracteres)
+              <input class="tool-input" id="password-length" type="number" min="8" max="128" value="20">
+            </label>
+            <div class="tool-options-grid">
+              <label class="tool-check"><input id="password-lowercase" type="checkbox" checked> Minúsculas</label>
+              <label class="tool-check"><input id="password-uppercase" type="checkbox" checked> Maiúsculas</label>
+              <label class="tool-check"><input id="password-numbers" type="checkbox" checked> Números</label>
+              <label class="tool-check"><input id="password-symbols" type="checkbox"> Símbolos</label>
+            </div>
+            <output class="tool-output" id="password-output" aria-live="polite">Sua senha aparecerá aqui.</output>
+            <div class="tool-actions">
+              <button class="button primary" id="password-generate" type="button">Gerar senha</button>
+              <button class="button" id="password-copy" type="button">Copiar</button>
+            </div>
+          </div>
+        </div>
+      </article>
+      <article class="widget" id="dice-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">⚄</span> Dados de RPG</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="dice" type="button" aria-label="Destacar os dados de RPG" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <div class="tool-options">
+            <div class="tool-options-grid">
+              <label class="tool-label" for="dice-sides">Tipo de dado
+                <select class="tool-input" id="dice-sides">
+                  <option value="4">d4</option>
+                  <option value="6">d6</option>
+                  <option value="8">d8</option>
+                  <option value="10">d10</option>
+                  <option value="12">d12</option>
+                  <option value="20" selected>d20</option>
+                  <option value="100">d100</option>
+                </select>
+              </label>
+              <label class="tool-label" for="dice-count">Quantidade (1 a 20)
+                <input class="tool-input" id="dice-count" type="number" min="1" max="20" value="1">
+              </label>
+            </div>
+            <button class="button primary" id="dice-roll" type="button">Rolar dados</button>
+            <div class="dice-total" id="dice-total" aria-live="polite">—</div>
+            <div class="dice-rolls" id="dice-rolls" aria-live="polite">Os resultados aparecem aqui.</div>
+          </div>
+        </div>
+      </article>
+      <article class="widget" id="browser-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">↗</span> Navegador</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="browser" type="button" aria-label="Abrir o navegador flutuante" aria-pressed="false">Abrir</button>
+          </div>
+        </header>
+        <div class="widget-content">
+          <p class="browser-widget-description">Abra páginas em uma janela própria, separada do painel.</p>
+        </div>
+      </article>
+        </div>
+      </section>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <div class="settings-panel">
+      <div class="settings-heading">
+        <h2 id="settings-title">Configurações</h2>
+        <button class="button icon" id="settings-close" type="button" aria-label="Fechar configurações">×</button>
+      </div>
+      <section class="appearance-settings" aria-labelledby="appearance-title">
+        <h3 id="appearance-title">Personalizar aparência</h3>
+        <p class="appearance-description">Escolha uma imagem de fundo, ajuste o enquadramento e personalize a cor de destaque.</p>
+        <div class="appearance-image-actions">
+          <button class="button" id="background-image-choose" type="button">Escolher imagem...</button>
+          <button class="button" id="background-image-clear" type="button">Remover imagem</button>
+        </div>
+        <div class="appearance-status" id="background-image-status" role="status">Nenhuma imagem escolhida.</div>
+        <div class="appearance-grid">
+          <label class="appearance-control" for="background-fit">Enquadramento
+            <select id="background-fit">
+              <option value="cover">Preencher</option>
+              <option value="contain">Mostrar inteira</option>
+              <option value="tile">Repetir</option>
+            </select>
+          </label>
+          <label class="appearance-control" for="background-shade">Escurecer imagem
+            <input id="background-shade" type="range" min="0" max="70" step="5" value="25">
+          </label>
+          <label class="appearance-control" for="accent-color">Cor de destaque
+            <input id="accent-color" type="color" value="#c4f06b">
+          </label>
+        </div>
+        <input id="background-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+      </section>
+      <div id="desktop-settings">
+        <p class="settings-description">Escolha um atalho global para fechar todas as janelas flutuantes, mesmo quando outro aplicativo estiver em uso.</p>
+        <label class="settings-label" for="shortcut-capture">Atalho global</label>
+        <button class="shortcut-capture" id="shortcut-capture" type="button">Ctrl + Alt + W</button>
+        <div class="settings-status" id="shortcut-status" role="status" aria-live="polite">Clique no campo e pressione a combinação desejada.</div>
+        <label class="transparency-setting"><input id="transparency-toggle" type="checkbox"><span>Usar fundo translúcido nas janelas flutuantes</span></label>
+      </div>
+      <div class="settings-actions">
+        <button class="button" id="shortcut-reset" type="button">Padrão</button>
+        <div class="settings-actions-end">
+          <button class="button" id="settings-cancel" type="button">Cancelar</button>
+          <button class="button primary" id="shortcut-save" type="button">Salvar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var app = document.getElementById("app");
+      var stage = document.getElementById("stage");
+      var toast = document.getElementById("toast");
+      var mainGrid = document.getElementById("main-widget-grid");
+      var allGrid = document.getElementById("all-widget-grid");
+      var mainPanel = document.getElementById("main-panel");
+      var allPanel = document.getElementById("all-panel");
+      var mainTab = document.getElementById("main-tab");
+      var allTab = document.getElementById("all-tab");
+      var desktop = window.meuEspacoDesktop;
+      var query = new URLSearchParams(window.location.search);
+      var detachedWidget = query.get("widget");
+      var detachedMediaId = query.get("media");
+      var isControlPanel = !detachedWidget && !detachedMediaId;
+      var detachedMediaBody = null;
+      var toastTimer;
+      var storageKey = "meu-espaco-v1";
+      var mediaDb;
+      var mediaUrls = [];
+
+      function makeWindowResizable(handle) {
+        if (!desktop || !handle) return;
+        var startX, startY, startWidth, startHeight;
+        handle.addEventListener("pointerdown", function (event) {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          startX = event.clientX;
+          startY = event.clientY;
+          startWidth = window.innerWidth;
+          startHeight = window.innerHeight;
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener("pointermove", function (event) {
+          if (!handle.hasPointerCapture(event.pointerId)) return;
+          desktop.resizeWindow(startWidth + event.clientX - startX, startHeight + event.clientY - startY);
+        });
+      }
+
+      if (detachedWidget || detachedMediaId) {
+        document.body.classList.add("detached-page");
+        if (detachedMediaId) {
+          app.hidden = true;
+          var detachedMediaView = document.createElement("main");
+          detachedMediaView.className = "detached-media-view";
+          var detachedMediaHeader = document.createElement("header");
+          detachedMediaHeader.className = "detached-media-header";
+          var detachedMediaTitle = document.createElement("span");
+          detachedMediaTitle.className = "detached-media-title";
+          detachedMediaTitle.textContent = "Mídia flutuante";
+          var detachedMediaClose = document.createElement("button");
+          detachedMediaClose.className = "detached-window-close";
+          detachedMediaClose.type = "button";
+          detachedMediaClose.textContent = "×";
+          detachedMediaClose.setAttribute("aria-label", "Fechar janela de mídia");
+          detachedMediaClose.addEventListener("click", function () {
+            if (desktop) desktop.closeWindow();
+          });
+          var detachedMediaMinimize = document.createElement("button");
+          detachedMediaMinimize.className = "detached-window-minimize";
+          detachedMediaMinimize.type = "button";
+          detachedMediaMinimize.textContent = "−";
+          detachedMediaMinimize.setAttribute("aria-label", "Minimizar janela de mídia");
+          detachedMediaMinimize.addEventListener("click", function () {
+            desktop.minimizeWindow().catch(function (error) {
+              console.error("Não foi possível minimizar a janela de mídia:", error);
+            });
+          });
+          detachedMediaHeader.append(detachedMediaTitle, detachedMediaMinimize, detachedMediaClose);
+          detachedMediaBody = document.createElement("div");
+          detachedMediaBody.className = "detached-media-body";
+          var mediaResizeHandle = document.createElement("div");
+          mediaResizeHandle.className = "window-resize-handle";
+          mediaResizeHandle.setAttribute("aria-label", "Redimensionar janela");
+          detachedMediaView.append(detachedMediaHeader, detachedMediaBody, mediaResizeHandle);
+          document.body.appendChild(detachedMediaView);
+          makeWindowResizable(mediaResizeHandle);
+        } else {
+          var detachedContent = document.getElementById(detachedWidget + "-widget");
+          if (detachedContent) {
+            detachedContent.classList.add("detached-content");
+            detachedContent.querySelector(".drag-label").textContent = "arraste para mover";
+            mainGrid.appendChild(detachedContent);
+            var detachedMinimize = document.createElement("button");
+            detachedMinimize.className = "detached-window-minimize";
+            detachedMinimize.type = "button";
+            detachedMinimize.textContent = "−";
+            detachedMinimize.setAttribute("aria-label", "Minimizar janela flutuante");
+            detachedMinimize.addEventListener("click", function () {
+              desktop.minimizeWindow().catch(function (error) {
+                console.error("Não foi possível minimizar a janela flutuante:", error);
+              });
+            });
+            var detachedClose = document.createElement("button");
+            detachedClose.className = "detached-window-close";
+            detachedClose.type = "button";
+            detachedClose.textContent = "×";
+            detachedClose.setAttribute("aria-label", "Fechar janela flutuante");
+            detachedClose.addEventListener("click", function () {
+              if (desktop) desktop.closeWindow();
+            });
+            detachedContent.querySelector(".widget-header").append(detachedMinimize, detachedClose);
+            var resizeHandle = document.createElement("div");
+            resizeHandle.className = "window-resize-handle";
+            resizeHandle.setAttribute("aria-label", "Redimensionar janela");
+            detachedContent.appendChild(resizeHandle);
+            makeWindowResizable(resizeHandle);
+          }
+        }
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("show");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () { toast.classList.remove("show"); }, 2800);
+      }
+
+      function readState() {
+        try {
+          return JSON.parse(localStorage.getItem(storageKey) || "{}");
+        } catch (error) {
+          showToast("Não foi possível carregar os dados salvos neste navegador.");
+          return {};
+        }
+      }
+
+      var state = readState();
+      function saveState() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(state));
+        } catch (error) {
+          showToast("Não foi possível salvar. Verifique o espaço disponível no navegador.");
+        }
+      }
+
+      function updateClock() {
+        var now = new Date();
+        document.getElementById("clock-time").textContent = new Intl.DateTimeFormat("pt-BR", {
+          hour: "2-digit", minute: "2-digit", second: "2-digit"
+        }).format(now);
+        document.getElementById("clock-date").textContent = new Intl.DateTimeFormat("pt-BR", {
+          weekday: "long", day: "numeric", month: "long", year: "numeric"
+        }).format(now);
+        document.getElementById("timezone").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      }
+      updateClock();
+      window.setInterval(updateClock, 1000);
+
+      var note = document.getElementById("note");
+      var noteToolbar = document.querySelector(".note-toolbar");
+      var allowedNoteTags = { B: true, BR: true, DIV: true, EM: true, H2: true, H3: true, I: true, LI: true, OL: true, P: true, STRONG: true, U: true, UL: true };
+      function sanitizeNoteHtml(html) {
+        var template = document.createElement("template");
+        template.innerHTML = html;
+        function clean(parent) {
+          Array.prototype.slice.call(parent.children).forEach(function (element) {
+            if (!allowedNoteTags[element.tagName]) {
+              while (element.firstChild) parent.insertBefore(element.firstChild, element);
+              element.remove();
+              return;
+            }
+            Array.prototype.slice.call(element.attributes).forEach(function (attribute) {
+              element.removeAttribute(attribute.name);
+            });
+            clean(element);
+          });
+        }
+        clean(template.content);
+        return template.innerHTML;
+      }
+      function getNoteContent() {
+        var text = note.innerText.replace(/\u00a0/g, " ");
+        return { text: text, html: text.trim() ? sanitizeNoteHtml(note.innerHTML) : "" };
+      }
+      function setNoteContent(html, text) {
+        if (typeof html === "string") note.innerHTML = sanitizeNoteHtml(html);
+        else note.textContent = typeof text === "string" ? text : "";
+      }
+      function updateNoteState() {
+        var content = getNoteContent();
+        state.note = content.text;
+        state.noteHtml = content.html;
+        saveState();
+        document.getElementById("save-state").textContent = "Salvo neste dispositivo · " +
+          new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+      }
+      setNoteContent(state.noteHtml, state.note);
+      state.savedNotes = Array.isArray(state.savedNotes) ? state.savedNotes : [];
+      var savedNoteList = document.getElementById("saved-note-list");
+      var savedNoteCount = document.getElementById("saved-note-count");
+      function renderSavedNotes() {
+        savedNoteCount.textContent = String(state.savedNotes.length);
+        savedNoteList.replaceChildren();
+        if (!state.savedNotes.length) {
+          var empty = document.createElement("span");
+          empty.className = "saved-note-preview";
+          empty.textContent = "As notas fechadas aparecerão aqui.";
+          savedNoteList.appendChild(empty);
+          return;
+        }
+        state.savedNotes.forEach(function (saved, index) {
+          var row = document.createElement("div");
+          row.className = "saved-note-row";
+          var preview = document.createElement("span");
+          preview.className = "saved-note-preview";
+          preview.textContent = typeof saved.text === "string" ? saved.text : "";
+          var open = document.createElement("button");
+          open.className = "button saved-note-open";
+          open.type = "button";
+          open.textContent = "Abrir";
+          open.setAttribute("aria-label", "Reabrir nota guardada");
+          open.addEventListener("click", function () {
+            var selected = state.savedNotes[index];
+            if (!selected) return;
+            var current = getNoteContent();
+            state.savedNotes.splice(index, 1);
+            if (current.text.trim()) {
+              state.savedNotes.unshift({ text: current.text, html: current.html, savedAt: new Date().toISOString() });
+            }
+            setNoteContent(selected.html, selected.text);
+            updateNoteState();
+            renderSavedNotes();
+          });
+          row.append(preview, open);
+          savedNoteList.appendChild(row);
+        });
+      }
+      renderSavedNotes();
+      note.addEventListener("input", updateNoteState);
+      note.addEventListener("paste", function (event) {
+        var pastedHtml = event.clipboardData && event.clipboardData.getData("text/html");
+        if (!pastedHtml) return;
+        event.preventDefault();
+        document.execCommand("insertHTML", false, sanitizeNoteHtml(pastedHtml));
+        updateNoteState();
+      });
+      noteToolbar.addEventListener("mousedown", function (event) {
+        if (event.target.closest("button")) event.preventDefault();
+      });
+      noteToolbar.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-command]");
+        if (!button) return;
+        document.execCommand(button.dataset.command, false, button.dataset.value || null);
+        note.focus();
+        updateNoteState();
+      });
+      var noteFileSave = document.getElementById("note-save-file");
+      var noteFileSaveAs = document.getElementById("note-save-as");
+      if (desktop) {
+        function createNoteDocument() {
+          var content = getNoteContent();
+          return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<title>Notas — Meu Espaço</title><style>body{max-width:760px;margin:40px auto;padding:0 20px;" +
+            "font:16px/1.65 system-ui,sans-serif;color:#20242b}h2,h3{line-height:1.3}" +
+            "ul,ol{padding-left:24px}</style></head><body>" + content.html + "</body></html>";
+        }
+        function saveNoteFile(saveAs) {
+          var buttons = [noteFileSave, noteFileSaveAs];
+          buttons.forEach(function (button) { button.disabled = true; });
+          desktop.saveNoteFile(createNoteDocument(), saveAs).then(function (result) {
+            if (result.canceled) return;
+            var fileName = result.filePath.split(/[\\/]/).pop();
+            document.getElementById("save-state").textContent = "Arquivo salvo: " + fileName;
+            showToast("Nota salva no computador.");
+          }).catch(function (error) {
+            showToast("Não foi possível salvar a nota: " + error.message);
+          }).finally(function () {
+            buttons.forEach(function (button) { button.disabled = false; });
+          });
+        }
+        noteFileSave.addEventListener("click", function () { saveNoteFile(false); });
+        noteFileSaveAs.addEventListener("click", function () { saveNoteFile(true); });
+      } else {
+        noteFileSave.hidden = true;
+        noteFileSaveAs.hidden = true;
+      }
+      window.addEventListener("beforeunload", function () {
+        if (detachedWidget !== "note") return;
+        var content = getNoteContent();
+        if (content.text.trim()) {
+          state.savedNotes.unshift({ text: content.text, html: content.html, savedAt: new Date().toISOString() });
+        }
+        state.note = "";
+        state.noteHtml = "";
+        saveState();
+      });
+
+      var taskList = document.getElementById("task-list");
+      var tasks = Array.isArray(state.tasks) ? state.tasks : [];
+      function saveTasks() {
+        state.tasks = tasks;
+        saveState();
+      }
+      function renderTasks() {
+        taskList.replaceChildren();
+        if (!tasks.length) {
+          var empty = document.createElement("div");
+          empty.className = "empty-tasks";
+          empty.textContent = "Tudo livre por aqui. Adicione uma tarefa!";
+          taskList.appendChild(empty);
+          return;
+        }
+        tasks.forEach(function (task, index) {
+          var row = document.createElement("label");
+          row.className = "task-row" + (task.done ? " done" : "");
+          var checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Boolean(task.done);
+          checkbox.setAttribute("aria-label", "Concluir " + task.text);
+          checkbox.addEventListener("change", function () {
+            tasks[index].done = checkbox.checked;
+            saveTasks();
+            renderTasks();
+          });
+          var text = document.createElement("span");
+          text.className = "task-text";
+          text.textContent = task.text;
+          var remove = document.createElement("button");
+          remove.className = "task-delete";
+          remove.type = "button";
+          remove.textContent = "×";
+          remove.setAttribute("aria-label", "Excluir " + task.text);
+          remove.addEventListener("click", function (event) {
+            event.preventDefault();
+            tasks.splice(index, 1);
+            saveTasks();
+            renderTasks();
+          });
+          row.append(checkbox, text, remove);
+          taskList.appendChild(row);
+        });
+      }
+      renderTasks();
+
+      document.getElementById("task-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        var input = document.getElementById("task-input");
+        var text = input.value.trim();
+        if (!text) {
+          input.focus();
+          return;
+        }
+        tasks.push({ text: text, done: false });
+        input.value = "";
+        saveTasks();
+        renderTasks();
+      });
+
+      function secureRandomInt(maxExclusive) {
+        if (!window.crypto || !window.crypto.getRandomValues) {
+          throw new Error("Este dispositivo não oferece um gerador aleatório seguro.");
+        }
+        var cutoff = Math.floor(256 / maxExclusive) * maxExclusive;
+        var bytes = new Uint8Array(64);
+        while (true) {
+          window.crypto.getRandomValues(bytes);
+          for (var index = 0; index < bytes.length; index += 1) {
+            if (bytes[index] < cutoff) return bytes[index] % maxExclusive;
+          }
+        }
+      }
+
+      var passwordOutput = document.getElementById("password-output");
+      document.getElementById("password-generate").addEventListener("click", function () {
+        var length = Number(document.getElementById("password-length").value);
+        if (!Number.isInteger(length) || length < 8 || length > 128) {
+          showToast("Escolha um comprimento entre 8 e 128 caracteres.");
+          return;
+        }
+        var groups = [];
+        if (document.getElementById("password-lowercase").checked) groups.push("abcdefghijklmnopqrstuvwxyz");
+        if (document.getElementById("password-uppercase").checked) groups.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        if (document.getElementById("password-numbers").checked) groups.push("0123456789");
+        if (document.getElementById("password-symbols").checked) groups.push("!@#$%^&*()-_=+[]{};:,.?");
+        if (!groups.length) {
+          showToast("Selecione ao menos um tipo de caractere.");
+          return;
+        }
+        try {
+          var pool = groups.join("");
+          var characters = groups.map(function (group) {
+            return group[secureRandomInt(group.length)];
+          });
+          while (characters.length < length) characters.push(pool[secureRandomInt(pool.length)]);
+          for (var index = characters.length - 1; index > 0; index -= 1) {
+            var swapIndex = secureRandomInt(index + 1);
+            var temporary = characters[index];
+            characters[index] = characters[swapIndex];
+            characters[swapIndex] = temporary;
+          }
+          passwordOutput.textContent = characters.join("");
+        } catch (error) {
+          showToast("Não foi possível gerar a senha: " + error.message);
+        }
+      });
+      document.getElementById("password-copy").addEventListener("click", function () {
+        var password = passwordOutput.textContent;
+        if (!password || password === "Sua senha aparecerá aqui.") {
+          showToast("Gere uma senha antes de copiar.");
+          return;
+        }
+        var operation = desktop
+          ? desktop.copyText(password)
+          : window.navigator.clipboard
+            ? window.navigator.clipboard.writeText(password)
+            : Promise.reject(new Error("A área de transferência não está disponível."));
+        operation.then(function () {
+          showToast("Senha copiada.");
+        }).catch(function (error) {
+          showToast("Não foi possível copiar a senha: " + error.message);
+        });
+      });
+
+      document.getElementById("dice-roll").addEventListener("click", function () {
+        var sides = Number(document.getElementById("dice-sides").value);
+        var count = Number(document.getElementById("dice-count").value);
+        if (![4, 6, 8, 10, 12, 20, 100].includes(sides) ||
+            !Number.isInteger(count) || count < 1 || count > 20) {
+          showToast("Escolha um dado válido e uma quantidade entre 1 e 20.");
+          return;
+        }
+        try {
+          var rolls = [];
+          for (var index = 0; index < count; index += 1) {
+            rolls.push(secureRandomInt(sides) + 1);
+          }
+          var total = rolls.reduce(function (sum, roll) { return sum + roll; }, 0);
+          document.getElementById("dice-total").textContent = String(total);
+          document.getElementById("dice-rolls").textContent =
+            count + "d" + sides + ": " + rolls.join(" + ");
+        } catch (error) {
+          showToast("Não foi possível rolar os dados: " + error.message);
+        }
+      });
+
+      var backgroundToggle = document.getElementById("background-toggle");
+      var themeToggle = document.getElementById("theme-toggle");
+      var transparencyToggle = document.getElementById("transparency-toggle");
+      var backgroundImageChoose = document.getElementById("background-image-choose");
+      var backgroundImageClear = document.getElementById("background-image-clear");
+      var backgroundImageInput = document.getElementById("background-image-input");
+      var backgroundImageStatus = document.getElementById("background-image-status");
+      var backgroundFit = document.getElementById("background-fit");
+      var backgroundShade = document.getElementById("background-shade");
+      var accentColor = document.getElementById("accent-color");
+      function getBackgroundImageUrl(value) {
+        if (typeof value !== "string" || value.length > 4 * 1024 * 1024) return "";
+        if (/^file:\/\/\/[^\s"\\]+$/i.test(value)) return value;
+        if (/^data:image\/(?:png|jpeg|gif|webp|bmp);base64,[a-z0-9+/=]+$/i.test(value)) return value;
+        return "";
+      }
+      function applyPreferences() {
+        app.classList.toggle("no-background", Boolean(state.noBackground));
+        document.body.classList.toggle("light", Boolean(state.lightTheme));
+        document.body.classList.toggle("transparent-widgets", Boolean(state.transparentWidgets));
+        transparencyToggle.checked = Boolean(state.transparentWidgets);
+        backgroundToggle.textContent = state.noBackground ? "◐ Fundo desligado" : "◐ Fundo ligado";
+        backgroundToggle.setAttribute("aria-pressed", String(Boolean(state.noBackground)));
+        themeToggle.textContent = state.lightTheme ? "☾ Tema escuro" : "☼ Tema claro";
+        themeToggle.setAttribute("aria-pressed", String(Boolean(state.lightTheme)));
+        var imageUrl = getBackgroundImageUrl(state.backgroundImage);
+        app.classList.toggle("has-wallpaper", Boolean(imageUrl));
+        if (imageUrl) app.style.setProperty("--wallpaper-image", "url(\"" + imageUrl + "\")");
+        else app.style.removeProperty("--wallpaper-image");
+        var fit = ["cover", "contain", "tile"].indexOf(state.backgroundFit) !== -1
+          ? state.backgroundFit
+          : "cover";
+        app.style.setProperty("--wallpaper-size", fit === "tile" ? "auto" : fit);
+        app.style.setProperty("--wallpaper-repeat", fit === "tile" ? "repeat" : "no-repeat");
+        backgroundFit.value = fit;
+        var shade = Number.isFinite(Number(state.backgroundShade))
+          ? Math.max(0, Math.min(70, Number(state.backgroundShade)))
+          : 25;
+        app.style.setProperty("--wallpaper-shade", String(shade / 100));
+        backgroundShade.value = String(shade);
+        var savedAccent = /^#[0-9a-f]{6}$/i.test(state.accentColor || "") ? state.accentColor : "";
+        accentColor.value = savedAccent || (state.lightTheme ? "#b1dd54" : "#c4f06b");
+        if (savedAccent) {
+          var red = parseInt(savedAccent.slice(1, 3), 16);
+          var green = parseInt(savedAccent.slice(3, 5), 16);
+          var blue = parseInt(savedAccent.slice(5, 7), 16);
+          var brightness = (red * 299 + green * 587 + blue * 114) / 1000;
+          document.body.style.setProperty("--accent", savedAccent);
+          document.body.style.setProperty("--accent-ink", brightness > 145 ? "#17200b" : "#ffffff");
+        } else {
+          document.body.style.removeProperty("--accent");
+          document.body.style.removeProperty("--accent-ink");
+        }
+        backgroundImageStatus.textContent = imageUrl
+          ? "Imagem escolhida: " + (state.backgroundImageName || "plano de fundo")
+          : "Nenhuma imagem escolhida.";
+        backgroundImageClear.disabled = !imageUrl;
+      }
+      function setBackgroundImage(url, name) {
+        state.backgroundImage = url;
+        state.backgroundImageName = name;
+        saveState();
+        applyPreferences();
+      }
+      backgroundImageChoose.addEventListener("click", function () {
+        if (!desktop) {
+          backgroundImageInput.click();
+          return;
+        }
+        backgroundImageChoose.disabled = true;
+        desktop.chooseBackgroundImage().then(function (result) {
+          if (!result || result.canceled) return;
+          setBackgroundImage(result.fileUrl, result.fileName);
+          showToast("Imagem de fundo aplicada.");
+        }).catch(function (error) {
+          showToast("Não foi possível escolher a imagem: " + error.message);
+        }).finally(function () {
+          backgroundImageChoose.disabled = false;
+        });
+      });
+      backgroundImageInput.addEventListener("change", function () {
+        var file = backgroundImageInput.files && backgroundImageInput.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          showToast("Escolha uma imagem menor que 2 MB para usar no navegador.");
+          backgroundImageInput.value = "";
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (typeof reader.result !== "string" || !getBackgroundImageUrl(reader.result)) {
+            showToast("Não foi possível ler essa imagem.");
+            return;
+          }
+          setBackgroundImage(reader.result, file.name);
+          showToast("Imagem de fundo aplicada.");
+        };
+        reader.onerror = function () { showToast("Não foi possível ler essa imagem."); };
+        reader.readAsDataURL(file);
+        backgroundImageInput.value = "";
+      });
+      backgroundImageClear.addEventListener("click", function () {
+        setBackgroundImage("", "");
+        showToast("Imagem de fundo removida.");
+      });
+      backgroundFit.addEventListener("change", function () {
+        state.backgroundFit = backgroundFit.value;
+        saveState();
+        applyPreferences();
+      });
+      backgroundShade.addEventListener("input", function () {
+        state.backgroundShade = Number(backgroundShade.value);
+        saveState();
+        applyPreferences();
+      });
+      accentColor.addEventListener("input", function () {
+        state.accentColor = accentColor.value;
+        saveState();
+        applyPreferences();
+      });
+      backgroundToggle.addEventListener("click", function () {
+        state.noBackground = !state.noBackground;
+        applyPreferences();
+        saveState();
+      });
+      themeToggle.addEventListener("click", function () {
+        state.lightTheme = !state.lightTheme;
+        applyPreferences();
+        saveState();
+      });
+      applyPreferences();
+      var detachButton = document.getElementById("detach-widgets");
+      var settingsButton = document.getElementById("settings-open");
+      var settingsDialog = document.getElementById("settings-dialog");
+      var shortcutCapture = document.getElementById("shortcut-capture");
+      var shortcutStatus = document.getElementById("shortcut-status");
+      var defaultShortcut = "Control+Alt+W";
+      var pendingShortcut = state.closeShortcut || defaultShortcut;
+      function formatShortcut(accelerator) {
+        return accelerator.split("+").map(function (part) {
+          if (part === "Control") return "Ctrl";
+          if (part === "Super") return "Win";
+          return part;
+        }).join(" + ");
+      }
+      function showPendingShortcut() {
+        shortcutCapture.textContent = formatShortcut(pendingShortcut);
+      }
+      showPendingShortcut();
+
+      var widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "browser"];
+      var widgetNames = {
+        clock: "relógio",
+        note: "bloco de notas",
+        tasks: "tarefas",
+        media: "galeria",
+        password: "gerador de senhas",
+        dice: "dados de RPG",
+        browser: "navegador"
+      };
+      var selectedMainWidgets = Array.isArray(state.mainWidgets)
+        ? widgetKinds.filter(function (kind) { return state.mainWidgets.indexOf(kind) !== -1; })
+        : ["clock", "tasks"];
+      var activePage = "main";
+      var detachedWidgets = Object.create(null);
+      var widgetPopoutButtons = Array.prototype.slice.call(document.querySelectorAll(".widget-popout-toggle"));
+      function syncWidgetVisibilityControls() {
+        document.querySelectorAll(".main-widget-toggle").forEach(function (toggle) {
+          toggle.checked = selectedMainWidgets.indexOf(toggle.value) !== -1;
+        });
+      }
+      function renderMainWidgets() {
+        widgetKinds.forEach(function (kind) {
+          var widget = document.getElementById(kind + "-widget");
+          if (!widget) throw new Error("Não foi possível encontrar o componente " + kind + ".");
+          var target = selectedMainWidgets.indexOf(kind) !== -1 ? mainGrid : allGrid;
+          target.appendChild(widget);
+        });
+      }
+      function renderFeatureLayout(page) {
+        activePage = page;
+        var showingMain = page === "main";
+        mainTab.setAttribute("aria-selected", String(showingMain));
+        mainTab.tabIndex = showingMain ? 0 : -1;
+        allTab.setAttribute("aria-selected", String(!showingMain));
+        allTab.tabIndex = showingMain ? -1 : 0;
+        if (isControlPanel) renderMainWidgets();
+        mainPanel.hidden = !showingMain;
+        allPanel.hidden = showingMain;
+        syncWidgetVisibilityControls();
+      }
+      mainTab.addEventListener("click", function () { renderFeatureLayout("main"); });
+      allTab.addEventListener("click", function () { renderFeatureLayout("all"); });
+      mainTab.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowRight") { event.preventDefault(); allTab.focus(); renderFeatureLayout("all"); }
+      });
+      allTab.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowLeft") { event.preventDefault(); mainTab.focus(); renderFeatureLayout("main"); }
+      });
+      function updateDetachButton() {
+        var allDetached = widgetKinds.every(function (kind) { return detachedWidgets[kind]; });
+        detachButton.textContent = allDetached ? "⤡ Voltar todas" : "⤢ Destacar todas";
+        detachButton.title = allDetached
+          ? "Trazer todos os componentes de volta ao painel"
+          : "Destacar todos os componentes em janelas flutuantes";
+      }
+      function setWidgetDetached(kind, detached) {
+        if (widgetKinds.indexOf(kind) === -1) return;
+        detachedWidgets[kind] = Boolean(detached);
+        widgetPopoutButtons.forEach(function (button) {
+          if (button.dataset.widget !== kind) return;
+          if (kind === "browser") {
+            button.textContent = detached ? "Mostrar" : "Abrir";
+            button.setAttribute("aria-label", detached ? "Mostrar o navegador flutuante" : "Abrir o navegador flutuante");
+            button.title = detached ? "Trazer o navegador flutuante para frente" : "Abrir o navegador flutuante";
+          } else {
+            button.textContent = detached ? "Mostrar" : "Destacar";
+            button.setAttribute("aria-label", (detached ? "Mostrar " : "Destacar ") + widgetNames[kind]);
+            button.title = detached ? "Trazer a janela flutuante para frente" : "Abrir em uma janela flutuante";
+          }
+          button.setAttribute("aria-pressed", String(Boolean(detached)));
+        });
+        if (!detachButton.disabled) updateDetachButton();
+      }
+      function syncDetachedWidgets(kinds) {
+        widgetKinds.forEach(function (kind) {
+          setWidgetDetached(kind, kinds.indexOf(kind) !== -1);
+        });
+      }
+      Array.prototype.forEach.call(document.querySelectorAll(".main-widget-toggle"), function (toggle) {
+        toggle.addEventListener("change", function () {
+          var isVisible = selectedMainWidgets.indexOf(toggle.value) !== -1;
+          selectedMainWidgets = isVisible
+            ? selectedMainWidgets.filter(function (selected) { return selected !== toggle.value; })
+            : selectedMainWidgets.concat(toggle.value);
+          state.mainWidgets = selectedMainWidgets.slice();
+          saveState();
+          renderFeatureLayout(activePage);
+          showToast(isVisible
+            ? widgetNames[toggle.value] + " removido da aba principal."
+            : widgetNames[toggle.value] + " ativado na aba principal.");
+        });
+      });
+
+      if (!desktop) {
+        detachButton.hidden = true;
+        document.getElementById("desktop-settings").hidden = true;
+        document.getElementById("shortcut-reset").hidden = true;
+        widgetPopoutButtons.forEach(function (button) { button.hidden = true; });
+      } else {
+        if (isControlPanel) {
+          widgetPopoutButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+              var kind = button.dataset.widget;
+              var shouldShow = Boolean(detachedWidgets[kind]);
+              button.disabled = true;
+              var operation = shouldShow ? desktop.showWidget(kind) : desktop.detachWidget(kind);
+              operation.then(function () {
+                showToast(shouldShow ? "Janela trazida para frente." : "Componente aberto em uma janela flutuante.");
+              }).catch(function (error) {
+                showToast("Não foi possível " + (shouldShow ? "mostrar" : "destacar") + " o componente: " + error.message);
+              }).finally(function () {
+                button.disabled = false;
+              });
+            });
+          });
+
+          desktop.onWidgetStatus(function (kind, detached) {
+            setWidgetDetached(kind, detached);
+          });
+          desktop.getDetachedWidgets().then(syncDetachedWidgets).catch(function (error) {
+            showToast("Não foi possível consultar as janelas flutuantes: " + error.message);
+          });
+          detachButton.addEventListener("click", function () {
+            var shouldReturnAll = widgetKinds.every(function (kind) { return detachedWidgets[kind]; });
+            detachButton.disabled = true;
+            detachButton.textContent = shouldReturnAll ? "Recolhendo janelas..." : "Abrindo janelas...";
+            var operation = shouldReturnAll ? desktop.returnWidgets() : desktop.detachWidgets();
+            operation.then(function () {
+              showToast(shouldReturnAll ? "Componentes devolvidos ao painel." : "Janelas abertas; o painel continua disponível como controle.");
+            }).catch(function (error) {
+              showToast("Não foi possível " + (shouldReturnAll ? "devolver" : "destacar") + " os componentes: " + error.message);
+            }).finally(function () {
+              detachButton.disabled = false;
+              updateDetachButton();
+            });
+          });
+        } else {
+          detachButton.hidden = true;
+          settingsButton.hidden = true;
+        }
+        desktop.setCloseShortcut(pendingShortcut).catch(function (error) {
+          showToast("Não foi possível registrar o atalho: " + error.message);
+        });
+      }
+      if (isControlPanel) renderFeatureLayout("main");
+      else {
+        mainPanel.hidden = false;
+        allPanel.hidden = true;
+      }
+      settingsButton.addEventListener("click", function () {
+        pendingShortcut = state.closeShortcut || defaultShortcut;
+        showPendingShortcut();
+        transparencyToggle.checked = Boolean(state.transparentWidgets);
+        shortcutStatus.textContent = "Clique no campo e pressione a combinação desejada.";
+        shortcutStatus.classList.remove("error");
+        settingsDialog.showModal();
+      });
+      document.getElementById("settings-close").addEventListener("click", function () { settingsDialog.close(); });
+      document.getElementById("settings-cancel").addEventListener("click", function () { settingsDialog.close(); });
+      document.getElementById("shortcut-reset").addEventListener("click", function () {
+        pendingShortcut = defaultShortcut;
+        showPendingShortcut();
+        shortcutStatus.textContent = "Atalho padrão selecionado.";
+        shortcutStatus.classList.remove("error");
+      });
+      transparencyToggle.addEventListener("change", function () {
+        state.transparentWidgets = transparencyToggle.checked;
+        applyPreferences();
+        saveState();
+      });
+      shortcutCapture.addEventListener("keydown", function (event) {
+        event.preventDefault();
+        if (event.repeat) return;
+        var keyNames = {
+          " ": "Space", Escape: "Esc", Enter: "Return", Backspace: "Backspace",
+          Delete: "Delete", Insert: "Insert", Home: "Home", End: "End",
+          PageUp: "PageUp", PageDown: "PageDown", Tab: "Tab",
+          ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+          "+": "Plus", "-": "Minus", "=": "Equal"
+        };
+        var key = keyNames[event.key] ||
+          (/^F(?:[1-9]|1\d|2[0-4])$/.test(event.key) ? event.key :
+            (event.key.length === 1 ? event.key.toUpperCase() : ""));
+        if (!key || ["Control", "Alt", "Shift", "Meta"].indexOf(event.key) !== -1) {
+          shortcutStatus.textContent = "Pressione pelo menos uma tecla modificadora e uma tecla principal.";
+          shortcutStatus.classList.add("error");
+          return;
+        }
+        var modifiers = [];
+        if (event.ctrlKey) modifiers.push("Control");
+        if (event.altKey) modifiers.push("Alt");
+        if (event.shiftKey) modifiers.push("Shift");
+        if (event.metaKey) modifiers.push("Super");
+        if (!modifiers.length) {
+          shortcutStatus.textContent = "Inclua Ctrl, Alt, Shift ou a tecla Windows na combinação.";
+          shortcutStatus.classList.add("error");
+          return;
+        }
+        pendingShortcut = modifiers.concat(key).join("+");
+        showPendingShortcut();
+        shortcutStatus.textContent = "Nova combinação selecionada.";
+        shortcutStatus.classList.remove("error");
+      });
+      document.getElementById("shortcut-save").addEventListener("click", function () {
+        var saveButton = document.getElementById("shortcut-save");
+        if (!desktop) {
+          saveState();
+          settingsDialog.close();
+          return;
+        }
+        saveButton.disabled = true;
+        desktop.setCloseShortcut(pendingShortcut).then(function () {
+          state.closeShortcut = pendingShortcut;
+          saveState();
+          settingsDialog.close();
+        }).catch(function (error) {
+          shortcutStatus.textContent = error.message || "Não foi possível registrar esse atalho.";
+          shortcutStatus.classList.add("error");
+        }).finally(function () {
+          saveButton.disabled = false;
+        });
+      });
+
+      function positionWidgets() {
+        Array.prototype.forEach.call(stage.querySelectorAll(".floating-media"), function (popup) {
+          var saved = (state.looseMedia || []).find(function (entry) {
+            return String(entry.id) === popup.getAttribute("data-media-id");
+          });
+          if (!saved) return;
+          popup.style.left = Math.max(0, Math.min(saved.left, stage.clientWidth - popup.offsetWidth)) + "px";
+          popup.style.top = Math.max(0, Math.min(saved.top, stage.clientHeight - popup.offsetHeight)) + "px";
+        });
+      }
+      positionWidgets();
+      window.addEventListener("resize", positionWidgets);
+
+      function makeDraggable(element, handle, onStop) {
+        var startX, startY, originX, originY, dragging = false;
+        handle.addEventListener("pointerdown", function (event) {
+          if (window.matchMedia("(max-width: 760px)").matches || event.button !== 0 ||
+              (event.target.closest && event.target.closest("button"))) return;
+          dragging = true;
+          var stageRect = stage.getBoundingClientRect();
+          var rect = element.getBoundingClientRect();
+          startX = event.clientX;
+          startY = event.clientY;
+          originX = rect.left - stageRect.left;
+          originY = rect.top - stageRect.top;
+          element.style.left = originX + "px";
+          element.style.top = originY + "px";
+          element.style.right = "auto";
+          element.style.bottom = "auto";
+          element.style.zIndex = "20";
+          handle.setPointerCapture(event.pointerId);
+        });
+        handle.addEventListener("pointermove", function (event) {
+          if (!dragging) return;
+          var left = Math.max(0, Math.min(originX + event.clientX - startX, stage.clientWidth - element.offsetWidth));
+          var top = Math.max(0, Math.min(originY + event.clientY - startY, stage.clientHeight - element.offsetHeight));
+          element.style.left = left + "px";
+          element.style.top = top + "px";
+        });
+        function stopDragging() {
+          if (!dragging) return;
+          dragging = false;
+          element.style.zIndex = "";
+          onStop(parseFloat(element.style.left), parseFloat(element.style.top));
+        }
+        handle.addEventListener("pointerup", stopDragging);
+        handle.addEventListener("pointercancel", stopDragging);
+      }
+
+      var mediaGrid = document.getElementById("media-grid");
+      var mediaInput = document.getElementById("media-input");
+      var mediaFiles = [];
+      var mediaPopoutUrls = [];
+      state.looseMedia = Array.isArray(state.looseMedia) ? state.looseMedia : [];
+      function openMediaDb() {
+        return new Promise(function (resolve, reject) {
+          if (!("indexedDB" in window)) {
+            reject(new Error("Este navegador não oferece armazenamento local de mídia."));
+            return;
+          }
+          var request = indexedDB.open("MeuEspacoMedia", 1);
+          request.onupgradeneeded = function () {
+            var db = request.result;
+            if (!db.objectStoreNames.contains("files")) db.createObjectStore("files", { keyPath: "id", autoIncrement: true });
+          };
+          request.onsuccess = function () { mediaDb = request.result; resolve(mediaDb); };
+          request.onerror = function () { reject(request.error || new Error("Falha ao abrir a galeria.")); };
+        });
+      }
+      function mediaTransaction(mode, action) {
+        return new Promise(function (resolve, reject) {
+          var transaction = mediaDb.transaction("files", mode);
+          var request = action(transaction.objectStore("files"));
+          request.onsuccess = function () { resolve(request.result); };
+          request.onerror = function () { reject(request.error || new Error("Falha ao acessar a galeria.")); };
+        });
+      }
+      function renderMedia(files) {
+        mediaUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+        mediaUrls = [];
+        mediaGrid.replaceChildren();
+        if (!files.length) {
+          var empty = document.createElement("div");
+          empty.className = "media-empty";
+          empty.textContent = "Sua galeria está vazia. Adicione imagens, GIFs ou vídeos para deixar aqui.";
+          mediaGrid.appendChild(empty);
+          return;
+        }
+        files.forEach(function (file) {
+          var item = document.createElement("div");
+          item.className = "media-item";
+          item.setAttribute("data-media-id", String(file.id));
+          item.draggable = true;
+          item.addEventListener("dragstart", function (event) {
+            event.dataTransfer.setData("application/x-meu-espaco-media-id", String(file.id));
+            event.dataTransfer.effectAllowed = "copy";
+          });
+          var url = URL.createObjectURL(file.blob);
+          mediaUrls.push(url);
+          var preview = document.createElement(file.type.indexOf("video/") === 0 ? "video" : "img");
+          if (preview.tagName === "VIDEO") {
+            preview.controls = true;
+            preview.preload = "metadata";
+          } else {
+            preview.alt = file.name;
+            preview.loading = "lazy";
+          }
+          var name = document.createElement("div");
+          name.className = "media-name";
+          name.textContent = file.name;
+          var popout = document.createElement("button");
+          popout.className = "media-popout";
+          popout.type = "button";
+          popout.textContent = "↗";
+          popout.setAttribute("aria-label", "Soltar " + file.name + " em uma janela flutuante");
+          popout.title = "Soltar como janela flutuante";
+          popout.addEventListener("click", function () { createMediaPopout(file); });
+          var remove = document.createElement("button");
+          remove.className = "media-remove";
+          remove.type = "button";
+          remove.textContent = "×";
+          remove.setAttribute("aria-label", "Remover " + file.name);
+          remove.addEventListener("click", function () {
+            mediaTransaction("readwrite", function (store) { return store.delete(file.id); })
+              .then(function () {
+                state.looseMedia = state.looseMedia.filter(function (entry) { return entry.id !== file.id; });
+                saveState();
+                return loadMedia();
+              })
+              .catch(function () { showToast("Não foi possível remover este arquivo."); });
+          });
+          item.append(preview, name, popout, remove);
+          mediaGrid.appendChild(item);
+        });
+      }
+
+      function renderMediaPopouts(files) {
+        mediaPopoutUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+        mediaPopoutUrls = [];
+        Array.prototype.forEach.call(stage.querySelectorAll(".floating-media"), function (popup) { popup.remove(); });
+        var existingIds = files.map(function (file) { return file.id; });
+        var validPopouts = state.looseMedia.filter(function (entry) {
+          return existingIds.indexOf(entry.id) !== -1;
+        });
+        if (validPopouts.length !== state.looseMedia.length) {
+          state.looseMedia = validPopouts;
+          saveState();
+        }
+
+        validPopouts.forEach(function (entry) {
+          var file = files.find(function (item) { return item.id === entry.id; });
+          if (!file) return;
+          var popup = document.createElement("article");
+          popup.className = "floating-media";
+          popup.setAttribute("data-media-id", String(entry.id));
+          var left = Number.isFinite(entry.left) ? entry.left : Math.max(8, (stage.clientWidth - 300) / 2);
+          var top = Number.isFinite(entry.top) ? entry.top : Math.max(8, (stage.clientHeight - 260) / 2);
+          popup.style.left = Math.max(0, Math.min(left, stage.clientWidth - 280)) + "px";
+          popup.style.top = Math.max(0, Math.min(top, stage.clientHeight - 100)) + "px";
+
+          var header = document.createElement("header");
+          header.className = "floating-media-header";
+          var title = document.createElement("span");
+          title.className = "floating-media-title";
+          title.textContent = file.name;
+          var close = document.createElement("button");
+          close.className = "floating-media-close";
+          close.type = "button";
+          close.textContent = "×";
+          close.setAttribute("aria-label", "Fechar janela flutuante; manter na galeria");
+          close.title = "Fechar; a mídia continua na galeria";
+          close.addEventListener("click", function () {
+            state.looseMedia = state.looseMedia.filter(function (item) { return item.id !== entry.id; });
+            saveState();
+            renderMediaPopouts(mediaFiles);
+          });
+          header.append(title, close);
+
+          var body = document.createElement("div");
+          body.className = "floating-media-body";
+          var url = URL.createObjectURL(file.blob);
+          mediaPopoutUrls.push(url);
+          var preview = document.createElement(file.type.indexOf("video/") === 0 ? "video" : "img");
+          var isSticker = preview.tagName === "IMG";
+          if (isSticker) popup.classList.add("sticker-media");
+          preview.src = url;
+          if (preview.tagName === "VIDEO") {
+            preview.controls = true;
+            preview.preload = "metadata";
+          } else {
+            preview.alt = file.name;
+          }
+          body.appendChild(preview);
+          popup.append(header, body);
+          stage.appendChild(popup);
+          function fitBrowserPopup() {
+            var naturalWidth = preview.naturalWidth || preview.videoWidth;
+            var naturalHeight = preview.naturalHeight || preview.videoHeight;
+            if (!naturalWidth || !naturalHeight) return;
+            if (isSticker) {
+              var stickerMaxWidth = Math.max(80, stage.clientWidth - 24);
+              var stickerMaxHeight = Math.max(80, stage.clientHeight - 24);
+              var stickerScale = Math.min(1, stickerMaxWidth / naturalWidth, stickerMaxHeight / naturalHeight);
+              popup.style.width = Math.ceil(naturalWidth * stickerScale) + "px";
+              popup.style.left = Math.max(0, Math.min(parseFloat(popup.style.left) || 0,
+                stage.clientWidth - popup.offsetWidth)) + "px";
+              popup.style.top = Math.max(0, Math.min(parseFloat(popup.style.top) || 0,
+                stage.clientHeight - popup.offsetHeight)) + "px";
+              return;
+            }
+            if (!desktop) return;
+            var maxWidth = Math.max(160, Math.min(700, stage.clientWidth - 24));
+            var maxHeight = Math.max(120, Math.min(520, stage.clientHeight - 80));
+            var scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight);
+            popup.style.width = Math.max(160, Math.ceil(naturalWidth * scale) + 14) + "px";
+            popup.style.left = Math.max(0, Math.min(parseFloat(popup.style.left) || 0,
+              stage.clientWidth - popup.offsetWidth)) + "px";
+          }
+          preview.addEventListener(preview.tagName === "VIDEO" ? "loadedmetadata" : "load", fitBrowserPopup);
+          preview.src = url;
+          if (preview.tagName === "IMG" && preview.complete) fitBrowserPopup();
+          makeDraggable(popup, isSticker ? popup : header, function (newLeft, newTop) {
+            entry.left = newLeft;
+            entry.top = newTop;
+            saveState();
+          });
+        });
+      }
+
+      function createMediaPopout(file, left, top) {
+        if (desktop) {
+          desktop.openMediaWindow(file.id).catch(function () {
+            showToast("Não foi possível abrir esta mídia em uma janela própria.");
+          });
+          return;
+        }
+        var existing = state.looseMedia.find(function (entry) { return entry.id === file.id; });
+        if (existing) {
+          showToast("Essa mídia já está aberta como janela flutuante.");
+          return;
+        }
+        var defaultLeft = Math.max(8, (stage.clientWidth - 280) / 2);
+        var defaultTop = Math.max(8, (stage.clientHeight - 240) / 2);
+        state.looseMedia.push({
+          id: file.id,
+          left: Number.isFinite(left) ? left : defaultLeft,
+          top: Number.isFinite(top) ? top : defaultTop
+        });
+        saveState();
+        renderMediaPopouts(mediaFiles);
+      }
+
+      stage.addEventListener("dragover", function (event) {
+        if (Array.prototype.indexOf.call(event.dataTransfer.types, "application/x-meu-espaco-media-id") === -1) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        stage.classList.add("drop-active");
+      });
+      stage.addEventListener("dragleave", function (event) {
+        if (!stage.contains(event.relatedTarget)) stage.classList.remove("drop-active");
+      });
+      stage.addEventListener("drop", function (event) {
+        var id = event.dataTransfer.getData("application/x-meu-espaco-media-id");
+        if (!id) return;
+        event.preventDefault();
+        stage.classList.remove("drop-active");
+        var file = mediaFiles.find(function (item) { return String(item.id) === id; });
+        if (!file) return;
+        var rect = stage.getBoundingClientRect();
+        createMediaPopout(file, event.clientX - rect.left - 140, event.clientY - rect.top - 20);
+      });
+
+      function loadMedia() {
+        return mediaTransaction("readonly", function (store) { return store.getAll(); }).then(function (files) {
+          mediaFiles = files;
+          renderMedia(files);
+          if (!desktop) renderMediaPopouts(files);
+        });
+      }
+
+      function renderDetachedMedia(file) {
+        detachedMediaBody.replaceChildren();
+        if (!file) {
+          detachedMediaBody.textContent = "Esta mídia não está mais na galeria.";
+          return;
+        }
+        var title = document.querySelector(".detached-media-title");
+        title.textContent = file.name;
+        var url = URL.createObjectURL(file.blob);
+        mediaPopoutUrls.push(url);
+        var preview = document.createElement(file.type.indexOf("video/") === 0 ? "video" : "img");
+        preview.src = url;
+        if (preview.tagName === "VIDEO") {
+          preview.controls = true;
+          preview.autoplay = false;
+          preview.preload = "metadata";
+        } else {
+          preview.alt = file.name;
+        }
+        preview.addEventListener(preview.tagName === "VIDEO" ? "loadedmetadata" : "load", function () {
+          var naturalWidth = preview.naturalWidth || preview.videoWidth;
+          var naturalHeight = preview.naturalHeight || preview.videoHeight;
+          if (!naturalWidth || !naturalHeight) return;
+          var isSticker = preview.tagName === "IMG";
+          if (isSticker) detachedMediaView.classList.add("sticker-media-view");
+          desktop.resizeMediaWindow(naturalWidth, naturalHeight, isSticker).catch(function (error) {
+            var status = document.createElement("span");
+            status.className = "saved-note-preview";
+            status.textContent = "Não foi possível ajustar o tamanho: " + error.message;
+            detachedMediaBody.appendChild(status);
+          });
+        });
+        preview.src = url;
+        detachedMediaBody.appendChild(preview);
+      }
+
+      window.addEventListener("storage", function (event) {
+        if (event.key !== storageKey || !event.newValue) return;
+        try {
+          state = JSON.parse(event.newValue);
+          selectedMainWidgets = Array.isArray(state.mainWidgets)
+            ? widgetKinds.filter(function (kind) { return state.mainWidgets.indexOf(kind) !== -1; })
+            : ["clock", "tasks"];
+          if (isControlPanel) {
+            renderMainWidgets();
+            syncWidgetVisibilityControls();
+          }
+          setNoteContent(state.noteHtml, state.note);
+          tasks = Array.isArray(state.tasks) ? state.tasks : [];
+          state.savedNotes = Array.isArray(state.savedNotes) ? state.savedNotes : [];
+          renderTasks();
+          renderSavedNotes();
+          renderSavedNotes();
+          applyPreferences();
+          if (!desktop && mediaFiles.length) renderMediaPopouts(mediaFiles);
+        } catch (error) {
+          showToast("Não foi possível sincronizar os dados entre as janelas.");
+        }
+      });
+
+      document.getElementById("add-media").addEventListener("click", function () { mediaInput.click(); });
+      mediaInput.addEventListener("change", function () {
+        var selected = Array.prototype.slice.call(mediaInput.files || []);
+        var valid = selected.filter(function (file) { return file.type.indexOf("image/") === 0 || file.type.indexOf("video/") === 0; });
+        if (valid.length !== selected.length) showToast("Alguns arquivos não eram imagens nem vídeos e foram ignorados.");
+        if (!valid.length) return;
+        Promise.all(valid.map(function (file) {
+          return mediaTransaction("readwrite", function (store) {
+            return store.add({ name: file.name, type: file.type, blob: file, addedAt: Date.now() });
+          });
+        })).then(loadMedia).catch(function () {
+          showToast("Não foi possível salvar a mídia. Tente arquivos menores ou libere espaço.");
+        }).finally(function () { mediaInput.value = ""; });
+      });
+      openMediaDb().then(function () {
+        if (!detachedMediaId) return loadMedia();
+        var id = Number(detachedMediaId);
+        if (!Number.isSafeInteger(id) || id < 1) {
+          renderDetachedMedia(null);
+          return;
+        }
+        return mediaTransaction("readonly", function (store) { return store.get(id); }).then(renderDetachedMedia);
+      }).catch(function (error) {
+        if (detachedMediaId) {
+          detachedMediaBody.textContent = error.message;
+          return;
+        }
+        mediaGrid.innerHTML = "";
+        var message = document.createElement("div");
+        message.className = "media-empty";
+        message.textContent = error.message + " Seus outros widgets continuam funcionando.";
+        mediaGrid.appendChild(message);
+      });
+    }());
+  </script>
+</body>
+</html>
