@@ -34,8 +34,10 @@ O aplicativo também pode abrir o painel em um navegador, mas essa versão não 
 | Gerador de senhas | Cria senhas de 8 a 128 caracteres, com opções de maiúsculas, minúsculas, números e símbolos. |
 | Dados de RPG | Rola dados de 4, 6, 8, 10, 12, 20 ou 100 lados, individualmente ou em grupos de até 20. |
 | Aparência | Permite escolher imagem de fundo, enquadramento, escurecimento, cor de destaque, tema claro/escuro e transparência dos widgets. |
-| Painel e janelas | Controla as abas, a visibilidade dos recursos e suas janelas flutuantes; também configura o atalho para fechar uma janela. |
-| Navegador flutuante | Abre páginas HTTP/HTTPS, pesquisa na web e oferece voltar, avançar e recarregar. |
+| Busca de funcionalidades | Filtra a lista da aba **Todas as funcionalidades** pelo nome e pela descrição, sem diferenciar acentos. |
+| Atalhos globais | Permite configurar uma combinação de teclado por funcionalidade para abri-la mesmo quando o Meu Espaço está em segundo plano. |
+| Painel e janelas | Controla as abas, a visibilidade dos recursos e suas janelas flutuantes; também configura o atalho para fechar as janelas. |
+| Navegador flutuante | Abre páginas HTTP/HTTPS em abas, pesquisa na web e oferece voltar, avançar e recarregar. Permite guardar sites padrão e atalhos globais por site. |
 
 As janelas de imagens e GIFs usam a prioridade de tela do Electron para tentar permanecer sobre outras janelas. Alguns jogos em **tela cheia exclusiva** podem ignorar qualquer janela sobreposta; esse comportamento depende do jogo e do Windows.
 
@@ -60,7 +62,7 @@ Com as dependências instaladas, execute:
 npm run dist
 ```
 
-O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Meu Espaço Atualizador 1.0.12.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
+O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Meu Espaço Atualizador 1.0.13.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
 
 ## Como o projeto está organizado
 
@@ -78,9 +80,11 @@ Multi-tools/
 │       ├── clock.js           # Relógio, data e fuso horário
 │       ├── dashboard.js       # Abas, visibilidade e janelas de widgets
 │       ├── dice.js            # Dados de RPG
+│       ├── feature-search.js  # Pesquisa na lista de funcionalidades
 │       ├── media.js           # Galeria e mídia flutuante
 │       ├── notes.js           # Bloco de notas e exportação HTML
 │       ├── password.js        # Geração e cópia de senhas
+│       ├── shortcuts.js       # Configuração de atalhos globais para widgets
 │       └── tasks.js           # Lista de tarefas
 └── package.json               # Scripts, dependências e configuração do instalador
 ```
@@ -107,6 +111,8 @@ Use esse contexto em vez de criar outra forma de persistência, notificações o
 - As janelas do mesmo aplicativo notificam umas às outras quando o `localStorage` muda. Os módulos podem registrar uma função com `context.onStorage()` para atualizar a interface ao receber essas mudanças.
 - As notas também são mantidas no estado do aplicativo. A exportação **Salvar** grava um documento HTML no caminho escolhido pelo usuário; **Salvar como...** escolhe um novo caminho. A escolha anterior é lembrada pelo processo principal.
 - A galeria guarda referências (`filePath` e `fileUrl`) para os arquivos selecionados; os arquivos novos não são copiados para a pasta do aplicativo. Se o original for movido ou apagado, selecione-o novamente. O aplicativo ainda consegue ler registros antigos que foram armazenados na antiga IndexedDB.
+- Os sites salvos pelo navegador ficam em `browser-sites.json` na pasta de dados do usuário do Electron. Cada site pode ser marcado para abrir em uma aba ao abrir o navegador e pode ter seu próprio atalho global. O navegador abre no máximo 20 sites salvos.
+- Os atalhos globais das funcionalidades ficam no estado local do aplicativo; o processo principal registra as combinações com a API de atalhos do Electron. Uma tecla só pode ser atribuída a uma ação, e combinações já usadas pelo Windows ou por outro programa não podem ser registradas.
 - Na versão aberta em um navegador, arquivos da galeria escolhidos pelo seletor ficam disponíveis apenas naquela sessão. O navegador também não oferece as mesmas capacidades de janelas flutuantes do aplicativo Electron.
 - Não guarde senhas ou outros segredos no estado. O estado local do aplicativo não é um cofre de credenciais.
 
@@ -152,13 +158,25 @@ Esse módulo devolve algumas funções e referências de que o painel precisa: `
 
 Controla as abas e movimenta os elementos de widget entre `main-widget-grid` e `all-widget-grid`, de acordo com `mainWidgets`. No Electron, usa `desktop` para abrir, trazer à frente ou devolver janelas flutuantes. Também controla o atalho de fechamento e as opções específicas de desktop.
 
+### Busca de funcionalidades — `renderer/features/feature-search.js`
+
+Filtra os cartões `.feature-row` na aba **Todas as funcionalidades** enquanto o usuário digita. A busca considera o nome e a descrição, ignora diferenças entre maiúsculas/minúsculas e normaliza acentos. O módulo só controla a lista e não altera as funcionalidades ou os dados delas.
+
+### Atalhos globais — `renderer/features/shortcuts.js`
+
+Mostra em **Configurações** uma lista independente de atalhos para relógio, notas, tarefas, galeria, senhas, dados e navegador. O usuário clica no campo de um recurso, pressiona uma combinação com modificador (Ctrl, Alt, Shift ou Win) e salva. O módulo persiste as escolhas e pede ao processo principal para registrar cada uma. Ao acionar o atalho, o aplicativo abre a janela do recurso; o atalho do navegador abre os sites padrão.
+
+As combinações são globais do sistema, não apenas teclas de navegação internas. Elas podem falhar se outro programa já as estiver usando. O atalho para fechar as janelas flutuantes também participa das verificações de conflito.
+
 ### Navegador — `renderer/features/browser.js`
 
-É carregado apenas por `browser.html`. Valida o endereço digitado e pede ao processo principal para navegar, voltar, avançar ou recarregar. Endereços são limitados a HTTP e HTTPS; texto que não parece endereço é tratado como pesquisa.
+É carregado apenas por `browser.html`. Valida o endereço digitado e pede ao processo principal para navegar, voltar, avançar, recarregar, abrir e selecionar abas. Endereços são limitados a HTTP e HTTPS; texto que não parece endereço é tratado como pesquisa.
+
+No botão **Sites**, o usuário pode cadastrar até 20 sites, escolher quais abrem automaticamente ao abrir a janela do navegador e atribuir um atalho global a cada site. O processo principal persiste esses dados na pasta de usuário, valida URLs e atalhos e usa um `WebContentsView` por aba. As abas padrão abrem na ordem salva; um atalho de site abre esse endereço em uma aba e traz o navegador para frente.
 
 ### Integração Electron — `main.cjs` e `preload.cjs`
 
-`main.cjs` cria as janelas do painel, dos widgets, da mídia e do navegador. Os canais IPC são registrados ali com `ipcMain.handle()` ou `ipcMain.on()`. `preload.cjs` expõe wrappers correspondentes por meio de `window.meuEspacoDesktop`.
+`main.cjs` cria as janelas do painel, dos widgets, da mídia e do navegador. Também valida e persiste sites salvos e mantém o registro central dos atalhos globais para evitar combinações duplicadas. Os canais IPC são registrados ali com `ipcMain.handle()` ou `ipcMain.on()`. `preload.cjs` expõe wrappers correspondentes por meio de `window.meuEspacoDesktop`.
 
 Por exemplo, a interface chama `desktop.chooseMediaFiles()`; o preload encaminha a solicitação pelo canal `desktop:choose-media-files`; e `main.cjs` abre o seletor do sistema e devolve somente os dados necessários. O código de interface não deve importar `electron`, `fs` ou outros módulos Node diretamente.
 

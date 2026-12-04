@@ -1,6 +1,6 @@
 {
   "name": "meu-espaco",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",

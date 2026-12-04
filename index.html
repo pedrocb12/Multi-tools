@@ -160,6 +160,29 @@
       width: 100%;
     }
     .feature-list { display: grid; gap: 10px; width: 100%; }
+    .feature-search {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: min(100%, 520px);
+      margin: 0 0 14px;
+    }
+    .feature-search input {
+      flex: 1;
+      min-width: 0;
+      min-height: 38px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+      color: var(--ink);
+      background: rgba(255,255,255,.055);
+      font-size: 12px;
+    }
+    .feature-search input:focus { border-color: var(--accent); }
+    .feature-search #feature-search-clear[hidden],
+    .feature-row[hidden] { display: none !important; }
+    .feature-search-status { min-height: 16px; margin: -7px 0 12px; color: var(--muted); font-size: 11px; }
     .feature-row {
       display: grid;
       grid-template-columns: minmax(190px, 1fr) minmax(170px, auto) auto;
@@ -342,8 +365,10 @@
     .dice-rolls { min-height: 18px; color: var(--muted); text-align: center; font-size: 11px; }
     .browser-widget-description { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
     .settings-dialog {
-      width: min(440px, calc(100vw - 32px));
-      max-width: 440px;
+      width: min(560px, calc(100vw - 32px));
+      max-width: 560px;
+      max-height: calc(100vh - 32px);
+      overflow: auto;
       padding: 0;
       border: 1px solid var(--line);
       border-radius: 16px;
@@ -371,6 +396,17 @@
     .shortcut-capture { width: 100%; min-height: 48px; border: 1px dashed var(--line); border-radius: 10px; color: var(--ink); background: rgba(127,127,127,.1); cursor: pointer; font-size: 14px; font-weight: 700; }
     .settings-status { min-height: 17px; margin: 9px 0; color: var(--muted); font-size: 11px; }
     .settings-status.error { color: #ff8c8c; }
+    .feature-shortcuts-settings { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+    .feature-shortcuts-settings h3 { margin: 0; font-size: 13px; }
+    .feature-shortcuts-settings > p { margin: 7px 0 12px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .feature-shortcut-list { display: grid; gap: 7px; }
+    .feature-shortcut-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(110px, 1fr) auto; align-items: center; gap: 8px; }
+    .feature-shortcut-name { font-size: 11px; font-weight: 650; }
+    .feature-shortcut-row .shortcut-capture { min-height: 34px; padding: 0 8px; font-size: 11px; }
+    .feature-shortcut-clear { min-height: 32px; padding: 0 9px; font-size: 10px; }
+    .feature-shortcuts-actions { display: flex; justify-content: flex-end; margin-top: 9px; }
+    .feature-shortcut-status { min-height: 16px; margin: 8px 0 0; color: var(--muted); font-size: 10px; }
+    .feature-shortcut-status.error { color: #ff8c8c; }
     .transparency-setting { display: flex; align-items: flex-start; gap: 9px; margin: 15px 0; color: var(--ink); font-size: 12px; line-height: 1.45; }
     .transparency-setting input { margin: 1px 0 0; accent-color: var(--accent); }
     .settings-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
@@ -914,6 +950,12 @@
           <h1>Todas as funcionalidades</h1>
           <p>Ative cada item na aba principal ou destaque-o para deixar aberto em uma janela própria.</p>
         </div>
+        <div class="feature-search">
+          <span class="widget-icon" aria-hidden="true">⌕</span>
+          <input id="feature-search-input" type="search" autocomplete="off" placeholder="Pesquisar funcionalidades..." aria-label="Pesquisar funcionalidades">
+          <button class="button" id="feature-search-clear" type="button" hidden>Limpar</button>
+        </div>
+        <div class="feature-search-status" id="feature-search-status" role="status" aria-live="polite"></div>
         <div class="feature-list" aria-label="Gerenciar funcionalidades">
           <article class="feature-row">
             <div>
@@ -1161,6 +1203,13 @@
         <input id="background-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
       </section>
       <div id="desktop-settings">
+        <section class="feature-shortcuts-settings" aria-labelledby="feature-shortcuts-title">
+          <h3 id="feature-shortcuts-title">Atalhos globais das funcionalidades</h3>
+          <p>Defina uma combinação para abrir cada recurso mesmo quando o Meu Espaço estiver em segundo plano. Deixe sem atalho os recursos que não precisam de uma combinação.</p>
+          <div class="feature-shortcut-list" id="feature-shortcut-list"></div>
+          <div class="feature-shortcut-status" id="feature-shortcut-status" role="status" aria-live="polite"></div>
+          <div class="feature-shortcuts-actions"><button class="button primary" id="feature-shortcuts-save" type="button">Salvar atalhos</button></div>
+        </section>
         <p class="settings-description">Escolha um atalho global para fechar todas as janelas flutuantes, mesmo quando outro aplicativo estiver em uso.</p>
         <label class="settings-label" for="shortcut-capture">Atalho global</label>
         <button class="shortcut-capture" id="shortcut-capture" type="button">Ctrl + Alt + W</button>
@@ -1185,6 +1234,8 @@
   <script src="renderer/features/appearance.js"></script>
   <script src="renderer/features/dashboard.js"></script>
   <script src="renderer/features/media.js"></script>
+  <script src="renderer/features/feature-search.js"></script>
+  <script src="renderer/features/shortcuts.js"></script>
   <script src="renderer/app.js"></script>
 </body>
 </html>

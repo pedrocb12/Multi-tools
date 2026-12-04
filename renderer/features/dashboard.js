@@ -184,9 +184,11 @@
         detachButton.hidden = true;
         settingsButton.hidden = true;
       }
-      context.desktop.setCloseShortcut(pendingShortcut).catch(function (error) {
-        context.showToast("Não foi possível registrar o atalho: " + error.message);
-      });
+      if (context.isControlPanel) {
+        context.desktop.setCloseShortcut(pendingShortcut).catch(function (error) {
+          context.showToast("Não foi possível registrar o atalho: " + error.message);
+        });
+      }
     }
 
     if (context.isControlPanel) renderFeatureLayout("main");

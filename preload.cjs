@@ -22,6 +22,13 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
   browserBack: () => ipcRenderer.invoke("desktop:browser-back"),
   browserForward: () => ipcRenderer.invoke("desktop:browser-forward"),
   browserReload: () => ipcRenderer.invoke("desktop:browser-reload"),
+  getBrowserState: () => ipcRenderer.invoke("desktop:get-browser-state"),
+  setBrowserOverlay: (visible) => ipcRenderer.invoke("desktop:set-browser-overlay", visible),
+  openBrowserTab: (url) => ipcRenderer.invoke("desktop:browser-open-tab", url),
+  selectBrowserTab: (tabId) => ipcRenderer.invoke("desktop:browser-select-tab", tabId),
+  closeBrowserTab: (tabId) => ipcRenderer.invoke("desktop:browser-close-tab", tabId),
+  getBrowserSites: () => ipcRenderer.invoke("desktop:get-browser-sites"),
+  saveBrowserSites: (sites) => ipcRenderer.invoke("desktop:save-browser-sites", sites),
   minimizeWindow: () => ipcRenderer.invoke("desktop:minimize-window"),
   onBrowserState: (callback) => {
     if (typeof callback !== "function") throw new TypeError("Callback do navegador inválido.");
@@ -32,6 +39,7 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
     ipcRenderer.on("browser:error", (_event, message) => callback(message));
   },
   resizeWindow: (width, height) => ipcRenderer.send("desktop:resize-window", width, height),
+  setFeatureShortcuts: (shortcuts) => ipcRenderer.invoke("desktop:set-feature-shortcuts", shortcuts),
   setCloseShortcut: (accelerator) => ipcRenderer.invoke("desktop:set-close-shortcut", accelerator),
   closeWindow: () => ipcRenderer.send("desktop:close-window")
 });

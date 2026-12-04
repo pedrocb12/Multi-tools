@@ -4,7 +4,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const windows = new Map();
-const browserViews = new Map();
+const browserSessions = new Map();
 const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "browser"];
 const mediaTypes = {
   ".apng": "image/apng",
@@ -27,7 +27,10 @@ const mediaTypes = {
   ".wmv": "video/x-ms-wmv"
 };
 let mainWindow;
-let closeShortcut;
+let closeShortcut = "Control+Alt+W";
+let featureShortcutEntries = [];
+let browserSites = [];
+let registeredGlobalShortcuts = new Map();
 let lastNoteFilePath;
 let noteFilePathLoadPromise;
 
@@ -55,11 +58,11 @@ function requireMainWindow(event) {
 
 function requireBrowserWindow(event) {
   const source = BrowserWindow.fromWebContents(event.sender);
-  const view = source && browserViews.get(source);
-  if (!source || !view || source.webContents !== event.sender) {
+  const session = source && browserSessions.get(source);
+  if (!source || !session || source.webContents !== event.sender) {
     throw new Error("Somente a janela do navegador pode controlar a navegação.");
   }
-  return { window: source, view };
+  return { window: source, session, tab: getActiveBrowserTab(session) };
 }
 
 function requireNoteWindow(event) {
@@ -89,13 +92,36 @@ function normalizeBrowserUrl(value) {
   return url.href;
 }
 
-function sendBrowserState(window, view) {
-  if (window.isDestroyed() || window.webContents.isDestroyed() || view.webContents.isDestroyed()) return;
+function getActiveBrowserTab(session) {
+  return session.tabs.find((tab) => tab.id === session.activeTabId) || null;
+}
+
+function resizeBrowserViews(window) {
+  const session = browserSessions.get(window);
+  if (!session || window.isDestroyed()) return;
+  const [width, height] = window.getContentSize();
+  session.tabs.forEach((tab) => {
+    tab.view.setBounds(session.contentVisible !== false && tab.id === session.activeTabId
+      ? { x: 0, y: 92, width, height: Math.max(0, height - 92) }
+      : { x: 0, y: 92, width: 0, height: 0 });
+  });
+}
+
+function sendBrowserState(window) {
+  const session = browserSessions.get(window);
+  if (!session || window.isDestroyed() || window.webContents.isDestroyed()) return;
+  const activeTab = getActiveBrowserTab(session);
   window.webContents.send("browser:state", {
-    url: view.webContents.getURL(),
-    title: view.webContents.getTitle(),
-    canGoBack: view.webContents.canGoBack(),
-    canGoForward: view.webContents.canGoForward()
+    url: activeTab ? activeTab.view.webContents.getURL() : "",
+    title: activeTab ? activeTab.view.webContents.getTitle() : "",
+    canGoBack: Boolean(activeTab && activeTab.view.webContents.canGoBack()),
+    canGoForward: Boolean(activeTab && activeTab.view.webContents.canGoForward()),
+    activeTabId: session.activeTabId,
+    tabs: session.tabs.map((tab) => ({
+      id: tab.id,
+      url: tab.view.webContents.getURL(),
+      title: tab.view.webContents.getTitle()
+    }))
   });
 }
 
@@ -103,6 +129,200 @@ function sendBrowserError(window, message) {
   if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
     window.webContents.send("browser:error", message);
   }
+}
+
+function createBrowserTab(window, value) {
+  const session = browserSessions.get(window);
+  if (!session) throw new Error("A janela do navegador não está pronta.");
+  const url = normalizeBrowserUrl(value);
+  const view = new WebContentsView({
+    webPreferences: {
+      partition: "persist:meu-espaco-browser",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  const tab = { id: String(session.nextTabId++), view };
+  session.tabs.push(tab);
+  window.contentView.addChildView(view);
+  session.activeTabId = tab.id;
+  resizeBrowserViews(window);
+
+  function navigatePopup(popupUrl) {
+    try {
+      createBrowserTab(window, popupUrl);
+    } catch (error) {
+      sendBrowserError(window, error.message);
+    }
+  }
+
+  view.webContents.setWindowOpenHandler(({ url: popupUrl }) => {
+    navigatePopup(popupUrl);
+    return { action: "deny" };
+  });
+  view.webContents.on("will-navigate", (event, nextUrl) => {
+    try {
+      normalizeBrowserUrl(nextUrl);
+    } catch (error) {
+      event.preventDefault();
+      sendBrowserError(window, error.message);
+    }
+  });
+  view.webContents.on("will-redirect", (event, nextUrl) => {
+    try {
+      normalizeBrowserUrl(nextUrl);
+    } catch (error) {
+      event.preventDefault();
+      sendBrowserError(window, error.message);
+    }
+  });
+  view.webContents.on("did-navigate", () => sendBrowserState(window));
+  view.webContents.on("did-navigate-in-page", () => sendBrowserState(window));
+  view.webContents.on("page-title-updated", () => {
+    sendBrowserState(window);
+    const activeTab = getActiveBrowserTab(session);
+    if (activeTab === tab) {
+      const title = view.webContents.getTitle();
+      window.setTitle(title ? `${title} — Meu Espaço` : "Meu Espaço — Navegador");
+    }
+  });
+  view.webContents.on("did-fail-load", (_event, errorCode, description, _url, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) sendBrowserError(window, `Falha ao carregar a página: ${description}`);
+  });
+  view.webContents.loadURL(url).catch((error) => {
+    sendBrowserError(window, `Não foi possível abrir o endereço: ${error.message}`);
+  });
+  sendBrowserState(window);
+  return tab;
+}
+
+function openBrowserSite(value) {
+  const url = normalizeBrowserUrl(value);
+  return createBrowserWindow(url);
+}
+
+function shortcutIdentity(accelerator) {
+  return accelerator.toLowerCase().split("+").sort().join("+");
+}
+
+function getGlobalShortcutDefinitions() {
+  const definitions = [];
+  if (closeShortcut) {
+    definitions.push({
+      accelerator: closeShortcut,
+      action: () => Array.from(windows.values()).forEach((window) => {
+        if (!window.isDestroyed()) window.close();
+      })
+    });
+  }
+  featureShortcutEntries.forEach((entry) => {
+    definitions.push({
+      accelerator: entry.accelerator,
+      action: () => openWidgetWindow(entry.kind)
+    });
+  });
+  browserSites.forEach((site) => {
+    if (site.accelerator) {
+      definitions.push({
+        accelerator: site.accelerator,
+        action: () => openBrowserSite(site.url)
+      });
+    }
+  });
+
+  const identities = new Set();
+  definitions.forEach((definition) => {
+    const identity = shortcutIdentity(definition.accelerator);
+    if (identities.has(identity)) {
+      throw new Error(`O atalho ${definition.accelerator} está atribuído a mais de uma ação.`);
+    }
+    identities.add(identity);
+  });
+  return definitions;
+}
+
+function registerGlobalShortcuts() {
+  const definitions = getGlobalShortcutDefinitions();
+  const previous = registeredGlobalShortcuts;
+  previous.forEach((_action, accelerator) => globalShortcut.unregister(accelerator));
+  registeredGlobalShortcuts = new Map();
+
+  try {
+    definitions.forEach((definition) => {
+      let registered;
+      try {
+        registered = globalShortcut.register(definition.accelerator, definition.action);
+      } catch (error) {
+        throw new Error(`O atalho "${definition.accelerator}" é inválido: ${error.message}`);
+      }
+      if (!registered) {
+        throw new Error(`O atalho "${definition.accelerator}" já está em uso ou não pôde ser registrado.`);
+      }
+      registeredGlobalShortcuts.set(definition.accelerator, definition.action);
+    });
+  } catch (error) {
+    registeredGlobalShortcuts.forEach((_action, accelerator) => globalShortcut.unregister(accelerator));
+    registeredGlobalShortcuts = new Map();
+    previous.forEach((action, accelerator) => {
+      if (globalShortcut.register(accelerator, action)) {
+        registeredGlobalShortcuts.set(accelerator, action);
+      } else {
+        console.error(`Could not restore the global shortcut "${accelerator}".`);
+      }
+    });
+    throw error;
+  }
+}
+
+function normalizeBrowserSites(value) {
+  if (!Array.isArray(value) || value.length > 20) {
+    throw new Error("A lista precisa conter no máximo 20 sites.");
+  }
+  const ids = new Set();
+  return value.map((site) => {
+    if (!site || typeof site !== "object" || Array.isArray(site)) {
+      throw new Error("Um dos sites salvos tem dados inválidos.");
+    }
+    const id = typeof site.id === "string" ? site.id : "";
+    const name = typeof site.name === "string" ? site.name.trim() : "";
+    if (typeof site.openOnBrowserOpen !== "boolean" ||
+        typeof site.accelerator !== "string") {
+      throw new Error("As opções de abertura ou atalho de um site são inválidas.");
+    }
+    const accelerator = site.accelerator.trim();
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || ids.has(id)) {
+      throw new Error("Um dos sites tem um identificador inválido ou repetido.");
+    }
+    if (!name || name.length > 60) throw new Error("O nome de cada site deve ter entre 1 e 60 caracteres.");
+    if (accelerator.length > 80) throw new Error("Um dos atalhos de site é muito longo.");
+    ids.add(id);
+    return {
+      id,
+      name,
+      url: normalizeBrowserUrl(site.url),
+      openOnBrowserOpen: site.openOnBrowserOpen,
+      accelerator
+    };
+  });
+}
+
+async function loadBrowserSites() {
+  const sitesPath = path.join(app.getPath("userData"), "browser-sites.json");
+  try {
+    browserSites = normalizeBrowserSites(JSON.parse(await fs.readFile(sitesPath, "utf8")));
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    browserSites = [];
+    console.error("Could not load saved browser sites:", error);
+  }
+}
+
+async function persistBrowserSites(sites) {
+  const sitesPath = path.join(app.getPath("userData"), "browser-sites.json");
+  const temporaryPath = sitesPath + ".tmp";
+  await fs.writeFile(temporaryPath, JSON.stringify(sites, null, 2), "utf8");
+  await fs.rename(temporaryPath, sitesPath);
 }
 
 function openWidgetWindow(kind) {
@@ -207,13 +427,14 @@ function createDetachedWindow(key, kind, query) {
   return window;
 }
 
-function createBrowserWindow() {
+function createBrowserWindow(initialUrl) {
   const key = "widget:browser";
   const existing = windows.get(key);
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore();
     existing.show();
     existing.focus();
+    if (initialUrl) createBrowserTab(existing, initialUrl);
     notifyWidgetStatus("browser", true);
     return existing;
   }
@@ -236,78 +457,38 @@ function createBrowserWindow() {
     show: false,
     webPreferences: webPreferences()
   });
-  const view = new WebContentsView({
-    webPreferences: {
-      partition: "persist:meu-espaco-browser",
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  });
+  browserSessions.set(window, { tabs: [], activeTabId: null, nextTabId: 1, contentVisible: true });
   windows.set(key, window);
-  browserViews.set(window, view);
-  window.contentView.addChildView(view);
-
-  function resizeBrowserView() {
-    const [width, height] = window.getContentSize();
-    view.setBounds({ x: 0, y: 58, width, height: Math.max(0, height - 58) });
-  }
-
-  function navigatePopup(url) {
-    try {
-      view.webContents.loadURL(normalizeBrowserUrl(url)).catch((error) => {
-        sendBrowserError(window, `Não foi possível abrir o endereço: ${error.message}`);
-      });
-    } catch (error) {
-      sendBrowserError(window, error.message);
-    }
-  }
-
-  view.webContents.setWindowOpenHandler(({ url }) => {
-    navigatePopup(url);
-    return { action: "deny" };
-  });
-  view.webContents.on("will-navigate", (event, url) => {
-    try {
-      normalizeBrowserUrl(url);
-    } catch (error) {
-      event.preventDefault();
-      sendBrowserError(window, error.message);
-    }
-  });
-  view.webContents.on("will-redirect", (event, url) => {
-    try {
-      normalizeBrowserUrl(url);
-    } catch (error) {
-      event.preventDefault();
-      sendBrowserError(window, error.message);
-    }
-  });
-  view.webContents.on("did-navigate", () => sendBrowserState(window, view));
-  view.webContents.on("did-navigate-in-page", () => sendBrowserState(window, view));
-  view.webContents.on("page-title-updated", (_event, title) => {
-    window.setTitle(title ? `${title} — Meu Espaço` : "Meu Espaço — Navegador");
-    sendBrowserState(window, view);
-  });
-  view.webContents.on("did-fail-load", (_event, errorCode, description, _url, isMainFrame) => {
-    if (isMainFrame && errorCode !== -3) sendBrowserError(window, `Falha ao carregar a página: ${description}`);
-  });
-  window.on("resize", resizeBrowserView);
+  window.on("resize", () => resizeBrowserViews(window));
   window.on("closed", () => {
-    browserViews.delete(window);
+    const session = browserSessions.get(window);
+    if (session) session.tabs.forEach((tab) => {
+      if (!tab.view.webContents.isDestroyed()) tab.view.webContents.destroy();
+    });
+    browserSessions.delete(window);
     if (windows.get(key) === window) {
       windows.delete(key);
       notifyWidgetStatus("browser", false);
     }
   });
 
-  resizeBrowserView();
   notifyWidgetStatus("browser", true);
   window.loadFile(path.join(__dirname, "browser.html"));
   window.once("ready-to-show", () => {
+    const defaultUrls = initialUrl
+      ? [initialUrl]
+      : browserSites.filter((site) => site.openOnBrowserOpen).map((site) => site.url);
+    const startupTabs = (defaultUrls.length ? defaultUrls : ["https://www.google.com/"]).map((url) => {
+      return createBrowserTab(window, url);
+    });
+    const session = browserSessions.get(window);
+    if (startupTabs.length && session) {
+      session.activeTabId = startupTabs[0].id;
+      resizeBrowserViews(window);
+      sendBrowserState(window);
+    }
     window.show();
     window.focus();
-    navigatePopup("https://www.google.com/");
   });
   return window;
 }
@@ -454,27 +635,116 @@ ipcMain.handle("desktop:copy-text", (event, text) => {
   return true;
 });
 
+ipcMain.handle("desktop:get-browser-sites", (event) => {
+  requireBrowserWindow(event);
+  return browserSites;
+});
+
+ipcMain.handle("desktop:save-browser-sites", async (event, sites) => {
+  requireBrowserWindow(event);
+  const updatedSites = normalizeBrowserSites(sites);
+  const previousSites = browserSites;
+  browserSites = updatedSites;
+  try {
+    registerGlobalShortcuts();
+    await persistBrowserSites(updatedSites);
+  } catch (error) {
+    browserSites = previousSites;
+    try {
+      registerGlobalShortcuts();
+    } catch (restoreError) {
+      console.error("Could not restore the previous browser shortcuts:", restoreError);
+    }
+    throw error;
+  }
+  return browserSites;
+});
+
+ipcMain.handle("desktop:get-browser-state", (event) => {
+  const { window, session } = requireBrowserWindow(event);
+  const activeTab = getActiveBrowserTab(session);
+  return {
+    url: activeTab ? activeTab.view.webContents.getURL() : "",
+    title: activeTab ? activeTab.view.webContents.getTitle() : "",
+    canGoBack: Boolean(activeTab && activeTab.view.webContents.canGoBack()),
+    canGoForward: Boolean(activeTab && activeTab.view.webContents.canGoForward()),
+    activeTabId: session.activeTabId,
+    tabs: session.tabs.map((tab) => ({
+      id: tab.id,
+      url: tab.view.webContents.getURL(),
+      title: tab.view.webContents.getTitle()
+    }))
+  };
+});
+
+ipcMain.handle("desktop:set-browser-overlay", (event, visible) => {
+  const { window, session } = requireBrowserWindow(event);
+  if (typeof visible !== "boolean") throw new Error("O estado do painel de sites é inválido.");
+  session.contentVisible = !visible;
+  resizeBrowserViews(window);
+  return true;
+});
+
+ipcMain.handle("desktop:browser-open-tab", (event, url) => {
+  const { window } = requireBrowserWindow(event);
+  const tab = createBrowserTab(window, url);
+  window.show();
+  window.focus();
+  return tab.id;
+});
+
+ipcMain.handle("desktop:browser-select-tab", (event, tabId) => {
+  const { window, session } = requireBrowserWindow(event);
+  if (typeof tabId !== "string" || !session.tabs.some((tab) => tab.id === tabId)) {
+    throw new Error("Aba inválida.");
+  }
+  session.activeTabId = tabId;
+  const activeTab = getActiveBrowserTab(session);
+  const title = activeTab.view.webContents.getTitle();
+  window.setTitle(title ? `${title} — Meu Espaço` : "Meu Espaço — Navegador");
+  resizeBrowserViews(window);
+  sendBrowserState(window);
+  return true;
+});
+
+ipcMain.handle("desktop:browser-close-tab", (event, tabId) => {
+  const { window, session } = requireBrowserWindow(event);
+  const index = session.tabs.findIndex((tab) => tab.id === tabId);
+  if (index < 0) throw new Error("Aba inválida.");
+  if (session.tabs.length === 1) throw new Error("Mantenha pelo menos uma aba aberta.");
+  const [tab] = session.tabs.splice(index, 1);
+  window.contentView.removeChildView(tab.view);
+  tab.view.webContents.destroy();
+  if (session.activeTabId === tab.id) {
+    session.activeTabId = session.tabs[Math.max(0, index - 1)].id;
+  }
+  resizeBrowserViews(window);
+  sendBrowserState(window);
+  return true;
+});
+
 ipcMain.handle("desktop:browser-navigate", async (event, url) => {
-  const { view } = requireBrowserWindow(event);
-  await view.webContents.loadURL(normalizeBrowserUrl(url));
+  const { tab } = requireBrowserWindow(event);
+  if (!tab) throw new Error("Abra uma aba antes de navegar.");
+  await tab.view.webContents.loadURL(normalizeBrowserUrl(url));
   return true;
 });
 
 ipcMain.handle("desktop:browser-back", (event) => {
-  const { view } = requireBrowserWindow(event);
-  if (view.webContents.canGoBack()) view.webContents.goBack();
+  const { tab } = requireBrowserWindow(event);
+  if (tab && tab.view.webContents.canGoBack()) tab.view.webContents.goBack();
   return true;
 });
 
 ipcMain.handle("desktop:browser-forward", (event) => {
-  const { view } = requireBrowserWindow(event);
-  if (view.webContents.canGoForward()) view.webContents.goForward();
+  const { tab } = requireBrowserWindow(event);
+  if (tab && tab.view.webContents.canGoForward()) tab.view.webContents.goForward();
   return true;
 });
 
 ipcMain.handle("desktop:browser-reload", (event) => {
-  const { view } = requireBrowserWindow(event);
-  view.webContents.reload();
+  const { tab } = requireBrowserWindow(event);
+  if (tab) tab.view.webContents.reload();
   return true;
 });
 
@@ -544,22 +814,54 @@ ipcMain.on("desktop:resize-window", (event, requestedWidth, requestedHeight) => 
   window.setBounds({ x, y, width, height });
 });
 
+ipcMain.handle("desktop:set-feature-shortcuts", (event, shortcuts) => {
+  requireMainWindow(event);
+  if (!shortcuts || typeof shortcuts !== "object" || Array.isArray(shortcuts)) {
+    throw new Error("A lista de atalhos das funcionalidades é inválida.");
+  }
+  const updatedEntries = Object.entries(shortcuts).reduce((entries, [kind, accelerator]) => {
+    if (!widgetKinds.includes(kind)) throw new Error("Funcionalidade inválida para atalho.");
+    if (typeof accelerator !== "string" || accelerator.length > 80) {
+      throw new Error(`O atalho de ${kind} é inválido.`);
+    }
+    const value = accelerator.trim();
+    if (value) entries.push({ kind, accelerator: value });
+    return entries;
+  }, []);
+  const previousEntries = featureShortcutEntries;
+  featureShortcutEntries = updatedEntries;
+  try {
+    registerGlobalShortcuts();
+  } catch (error) {
+    featureShortcutEntries = previousEntries;
+    try {
+      registerGlobalShortcuts();
+    } catch (restoreError) {
+      console.error("Could not restore the previous feature shortcuts:", restoreError);
+    }
+    throw error;
+  }
+  return true;
+});
+
 ipcMain.handle("desktop:set-close-shortcut", (event, accelerator) => {
-  if (!BrowserWindow.fromWebContents(event.sender)) throw new Error("Janela de origem inválida.");
+  requireMainWindow(event);
   if (typeof accelerator !== "string" || accelerator.length > 80) {
     throw new Error("Atalho inválido.");
   }
-  if (accelerator === closeShortcut) return true;
-
-  const registered = globalShortcut.register(accelerator, () => {
-    Array.from(windows.values()).forEach((window) => {
-      if (!window.isDestroyed()) window.close();
-    });
-  });
-  if (!registered) throw new Error("Esse atalho já está em uso por outro aplicativo.");
-
-  if (closeShortcut) globalShortcut.unregister(closeShortcut);
+  const previousShortcut = closeShortcut;
   closeShortcut = accelerator;
+  try {
+    registerGlobalShortcuts();
+  } catch (error) {
+    closeShortcut = previousShortcut;
+    try {
+      registerGlobalShortcuts();
+    } catch (restoreError) {
+      console.error("Could not restore the previous close shortcut:", restoreError);
+    }
+    throw error;
+  }
   return true;
 });
 
@@ -568,7 +870,13 @@ ipcMain.on("desktop:close-window", (event) => {
   if (window && windows.size && Array.from(windows.values()).includes(window)) window.close();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await loadBrowserSites();
+  try {
+    registerGlobalShortcuts();
+  } catch (error) {
+    console.error("Could not register the saved global shortcuts:", error);
+  }
   createMainWindow();
 
   app.on("activate", () => {

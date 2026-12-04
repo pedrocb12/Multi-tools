@@ -188,6 +188,8 @@
   context.transparencyToggle = appearance.transparencyToggle;
   features.dashboard(context);
   features.media(context);
+  features.featureSearch(context);
+  features.shortcuts(context);
 
   window.addEventListener("storage", function (event) {
     if (event.key !== storageKey || !event.newValue) return;
