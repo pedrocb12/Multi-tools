@@ -1,6 +1,6 @@
 {
   "name": "meu-espaco",
-  "version": "1.0.8",
+  "version": "1.0.12",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",
@@ -20,7 +20,8 @@
       "index.html",
       "browser.html",
       "main.cjs",
-      "preload.cjs"
+      "preload.cjs",
+      "renderer/**/*"
     ],
     "win": {
       "target": "nsis"

@@ -6,6 +6,26 @@ const { pathToFileURL } = require("node:url");
 const windows = new Map();
 const browserViews = new Map();
 const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "browser"];
+const mediaTypes = {
+  ".apng": "image/apng",
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
+  ".gif": "image/gif",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp",
+  ".avi": "video/x-msvideo",
+  ".m4v": "video/mp4",
+  ".mkv": "video/x-matroska",
+  ".mov": "video/quicktime",
+  ".mp4": "video/mp4",
+  ".mpeg": "video/mpeg",
+  ".mpg": "video/mpeg",
+  ".webm": "video/webm",
+  ".wmv": "video/x-ms-wmv"
+};
 let mainWindow;
 let closeShortcut;
 let lastNoteFilePath;
@@ -129,8 +149,10 @@ function createMainWindow() {
 }
 
 function createDetachedWindow(key, kind, query) {
+  const isMediaWindow = key.startsWith("media:");
   const existing = windows.get(key);
   if (existing && !existing.isDestroyed()) {
+    if (isMediaWindow) existing.setAlwaysOnTop(true, "screen-saver");
     if (existing.isMinimized()) existing.restore();
     existing.show();
     existing.focus();
@@ -166,6 +188,8 @@ function createDetachedWindow(key, kind, query) {
     show: false,
     webPreferences: webPreferences()
   });
+
+  if (isMediaWindow) window.setAlwaysOnTop(true, "screen-saver");
 
   windows.set(key, window);
   notifyWidgetStatus(kind, true);
@@ -374,6 +398,33 @@ ipcMain.handle("desktop:choose-background-image", async (event) => {
   return { canceled: false, fileUrl: pathToFileURL(filePath).href, fileName: path.basename(filePath) };
 });
 
+ipcMain.handle("desktop:choose-media-files", async (event) => {
+  const source = requireAppWindow(event);
+  const result = await dialog.showOpenDialog(source, {
+    title: "Escolher imagens, GIFs ou vídeos",
+    properties: ["openFile", "multiSelections"],
+    filters: [{
+      name: "Imagens e vídeos",
+      extensions: Object.keys(mediaTypes).map((extension) => extension.slice(1))
+    }]
+  });
+  if (result.canceled) return { canceled: true, files: [] };
+  return {
+    canceled: false,
+    files: result.filePaths.map((filePath) => {
+      const extension = path.extname(filePath).toLowerCase();
+      const type = mediaTypes[extension];
+      if (!type) throw new Error("O formato deste arquivo não é compatível.");
+      return {
+        filePath,
+        fileUrl: pathToFileURL(filePath).href,
+        name: path.basename(filePath),
+        type
+      };
+    })
+  };
+});
+
 ipcMain.handle("desktop:save-note-file", async (event, html, saveAs) => {
   const source = requireNoteWindow(event);
   if (typeof html !== "string" || Buffer.byteLength(html, "utf8") > 2 * 1024 * 1024) {
@@ -451,7 +502,7 @@ ipcMain.handle("desktop:resize-media-window", (event, naturalWidth, naturalHeigh
   );
   if (!isMediaWindow) throw new Error("Apenas janelas de mídia podem solicitar redimensionamento.");
   if (!Number.isFinite(naturalWidth) || !Number.isFinite(naturalHeight) ||
-      naturalWidth < 1 || naturalHeight < 1 || naturalWidth > 20000 || naturalHeight > 20000) {
+      naturalWidth < 1 || naturalHeight < 1) {
     throw new Error("Dimensões de mídia inválidas.");
   }
   if (typeof isSticker !== "boolean") throw new Error("Tipo de mídia inválido.");

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
   openMediaWindow: (mediaId) => ipcRenderer.invoke("desktop:open-media-window", mediaId),
   resizeMediaWindow: (width, height, isSticker) =>
     ipcRenderer.invoke("desktop:resize-media-window", width, height, isSticker),
+  chooseMediaFiles: () => ipcRenderer.invoke("desktop:choose-media-files"),
   chooseBackgroundImage: () => ipcRenderer.invoke("desktop:choose-background-image"),
   saveNoteFile: (html, saveAs) => ipcRenderer.invoke("desktop:save-note-file", html, saveAs),
   copyText: (text) => ipcRenderer.invoke("desktop:copy-text", text),
