@@ -10,6 +10,7 @@
   var allPanel = document.getElementById("all-panel");
   var mainTab = document.getElementById("main-tab");
   var allTab = document.getElementById("all-tab");
+  var noteMiniBubble = document.getElementById("note-mini-bubble");
   var desktop = window.meuEspacoDesktop;
   var query = new URLSearchParams(window.location.search);
   var detachedWidget = query.get("widget");
@@ -112,6 +113,76 @@
     }
   }
 
+  if (desktop && (detachedWidget || detachedMediaId) && noteMiniBubble) {
+    var bubblePointer = null;
+    var bubbleDragged = false;
+    var bubbleMovePending = false;
+    var bubbleKinds = {
+      clock: ["◷", "Relógio"],
+      note: ["▤", "Bloco de notas"],
+      tasks: ["✓", "Tarefas"],
+      media: ["▧", "Galeria"],
+      password: ["⚿", "Gerador de senhas"],
+      dice: ["⚄", "Dados de RPG"],
+      pdf: ["▣", "Leitor de PDF"],
+      compare: ["<>", "Comparar códigos"],
+      browser: ["◎", "Navegador"],
+      image: ["▧", "Mídia"]
+    };
+    var bubbleKind = detachedMediaId ? "image" : detachedWidget;
+    var bubbleDetails = bubbleKinds[bubbleKind] || ["•", "Funcionalidade"];
+    noteMiniBubble.textContent = bubbleDetails[0];
+    noteMiniBubble.setAttribute("aria-label", "Reabrir " + bubbleDetails[1].toLowerCase());
+    noteMiniBubble.title = "Reabrir " + bubbleDetails[1].toLowerCase();
+    desktop.onFloatingBubbleState(function (visible) {
+      document.body.classList.toggle("floating-bubble-mode", visible);
+      noteMiniBubble.hidden = !visible;
+    });
+    noteMiniBubble.addEventListener("pointerdown", function (event) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      bubblePointer = {
+        id: event.pointerId,
+        startX: event.screenX,
+        startY: event.screenY,
+        offsetX: event.screenX - window.screenX,
+        offsetY: event.screenY - window.screenY
+      };
+      bubbleDragged = false;
+      noteMiniBubble.setPointerCapture(event.pointerId);
+    });
+    noteMiniBubble.addEventListener("pointermove", function (event) {
+      if (!bubblePointer || event.pointerId !== bubblePointer.id) return;
+      var deltaX = event.screenX - bubblePointer.startX;
+      var deltaY = event.screenY - bubblePointer.startY;
+      if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) bubbleDragged = true;
+      if (!bubbleDragged || bubbleMovePending) return;
+      bubbleMovePending = true;
+      desktop.moveFloatingBubble(event.screenX - bubblePointer.offsetX, event.screenY - bubblePointer.offsetY)
+        .catch(function (error) {
+          console.error("Não foi possível mover a bolinha da janela:", error);
+        })
+        .finally(function () { bubbleMovePending = false; });
+    });
+    noteMiniBubble.addEventListener("pointerup", function (event) {
+      if (bubblePointer && event.pointerId === bubblePointer.id) {
+        bubblePointer = null;
+        if (bubbleDragged) window.setTimeout(function () { bubbleDragged = false; }, 0);
+      }
+    });
+    noteMiniBubble.addEventListener("pointercancel", function () { bubblePointer = null; });
+    noteMiniBubble.addEventListener("click", function () {
+      if (bubbleDragged) {
+        bubbleDragged = false;
+        return;
+      }
+      desktop.restoreFloatingWindow().catch(function (error) {
+        console.error("Não foi possível reabrir a janela flutuante:", error);
+        showToast("Não foi possível reabrir a janela: " + error.message);
+      });
+    });
+  }
+
   function showToast(message) {
     toast.textContent = message;
     toast.classList.add("show");
@@ -188,6 +259,8 @@
   context.transparencyToggle = appearance.transparencyToggle;
   features.dashboard(context);
   features.media(context);
+  features.pdf(context);
+  features.codeCompare(context);
   features.featureSearch(context);
   features.shortcuts(context);
 

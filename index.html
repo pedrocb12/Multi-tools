@@ -323,6 +323,97 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
+    .note-plain-area {
+      display: block;
+      width: 100%;
+      min-height: 180px;
+      resize: vertical;
+      border: 0;
+      outline: 0;
+      color: var(--ink);
+      background: transparent;
+      font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      tab-size: 2;
+      white-space: pre;
+    }
+    .note-plain-area[hidden] { display: none; }
+    .note-preview {
+      display: flex;
+      min-height: 220px;
+      max-height: 520px;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: rgba(127,127,127,.06);
+    }
+    .note-preview[hidden] { display: none; }
+    .note-preview-heading {
+      display: flex;
+      min-height: 36px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .note-preview-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note-preview-content { min-height: 0; overflow: auto; padding: 12px; }
+    .note-document-html { color: var(--ink); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+    .note-document-html table { width: 100%; border-collapse: collapse; }
+    .note-document-html td, .note-document-html th { padding: 4px; border: 1px solid var(--line); }
+    .pdf-reader-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .pdf-reader-file-name { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .pdf-reader-status { margin: 0; color: var(--muted); font-size: 10px; }
+    .pdf-reader-empty { display: grid; min-height: 320px; place-items: center; padding: 20px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); text-align: center; font-size: 12px; }
+    .pdf-reader-empty[hidden], .pdf-frame[hidden] { display: none !important; }
+    .pdf-frame { display: block; width: 100%; height: min(68vh, 680px); min-height: 320px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+    body.detached-page .pdf-frame { height: calc(100vh - 135px); max-height: calc(100vh - 110px); }
+    .pdf-widget-content { display: grid; gap: 10px; }
+    .code-compare-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .code-compare-status { margin: 0; color: var(--muted); font-size: 11px; }
+    .code-compare-inputs { display: grid; gap: 8px; }
+    .code-compare-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+    .code-compare-source { display: grid; align-content: start; gap: 5px; color: var(--muted); font-size: 10px; }
+    .code-compare-source[hidden] { display: none !important; }
+    .code-compare-source input, .code-compare-source textarea, .code-compare-count select {
+      width: 100%;
+      min-width: 0;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: rgba(127,127,127,.08);
+      font: 11px ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .code-compare-source textarea { min-height: 96px; resize: vertical; white-space: pre; }
+    .code-compare-count { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+    .code-compare-count select { width: auto; min-width: 78px; }
+    .code-compare-pair {
+      width: 100%;
+      min-height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--ink);
+      background: var(--panel);
+      font: inherit;
+      font-size: 11px;
+    }
+    .code-compare-pair[hidden], .code-compare-output[hidden] { display: none !important; }
+    .code-compare-empty { display: grid; min-height: 240px; place-items: center; padding: 20px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); text-align: center; font-size: 12px; }
+    .code-compare-grid { min-width: 470px; font: 10px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .code-compare-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+    .code-compare-cell { min-width: 0; overflow-x: auto; padding: 2px 6px; white-space: pre; }
+    .code-compare-cell + .code-compare-cell { border-left: 1px solid var(--line); }
+    .code-compare-cell.removed { background: rgba(239, 83, 80, .16); }
+    .code-compare-cell.added { background: rgba(129, 199, 132, .16); }
+    .code-compare-header { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 700; }
+    .code-compare-output { max-height: 65vh; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+    body.detached-page .code-compare-output { max-height: calc(100vh - 150px); }
+    .code-compare-content { display: grid; gap: 10px; }
     .note-area:empty::before { color: #747b89; content: attr(data-placeholder); pointer-events: none; }
     .note-area h2, .note-area h3 { margin: 4px 0; line-height: 1.3; }
     .note-area p { margin: 0 0 6px; }
@@ -335,7 +426,7 @@
     .saved-note-preview { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
     .saved-note-open { min-height: 28px; padding: 0 8px; font-size: 10px; }
     .note-file-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .note-file-actions .button { flex: 1; }
+    .note-file-actions .button { flex: 1 1 110px; }
     .tool-options { display: grid; gap: 11px; }
     .tool-options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
     .tool-label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
@@ -770,6 +861,35 @@
       font-size: 17px;
     }
     .detached-window-minimize { margin-right: 4px; font-size: 16px; }
+    #note-mini-bubble[hidden] { display: none !important; }
+    .note-mini-bubble {
+      position: fixed;
+      inset: 4px;
+      display: grid;
+      width: 64px;
+      height: 64px;
+      place-items: center;
+      border: 2px solid rgba(255,255,255,.75);
+      border-radius: 50%;
+      color: var(--accent-ink);
+      background: var(--accent);
+      box-shadow: 0 5px 20px rgba(0,0,0,.4);
+      cursor: grab;
+      font-size: 27px;
+      touch-action: none;
+      user-select: none;
+    }
+    .note-mini-bubble:active { cursor: grabbing; }
+    body.floating-bubble-mode {
+      width: 72px;
+      height: 72px;
+      min-width: 72px;
+      min-height: 72px;
+      overflow: hidden;
+      background: transparent !important;
+    }
+    body.floating-bubble-mode .app,
+    body.floating-bubble-mode .detached-media-view { display: none !important; }
     .detached-media-view {
       position: fixed;
       inset: 0;
@@ -900,7 +1020,7 @@
       .features-heading h1 { font-size: 18px; }
       .dashboard-home #clock-widget { grid-column: auto; }
       .dashboard-home #clock-widget .clock-time { font-size: clamp(54px, 16vw, 82px); }
-      .widget, #clock-widget, #note-widget, #tasks-widget, #media-widget {
+      .widget, #clock-widget, #note-widget, #tasks-widget, #media-widget, #pdf-widget, #compare-widget {
         position: relative;
         inset: auto;
         width: 100%;
@@ -968,10 +1088,26 @@
           <article class="feature-row">
             <div>
               <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▤</span> Bloco de notas</div>
-              <p class="feature-row-description">Anotações com formatação e arquivo.</p>
+              <p class="feature-row-description">Edita textos e códigos, abre documentos Word e pode ficar em uma bolinha flutuante.</p>
             </div>
             <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="note"><span>Mostrar na aba principal</span></label>
             <button class="widget-popout-toggle" data-widget="note" type="button" aria-label="Destacar o bloco de notas">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">▣</span> Leitor de PDF</div>
+              <p class="feature-row-description">Abre PDFs do computador em uma tela própria e lembra o último arquivo.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="pdf"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="pdf" type="button" aria-label="Destacar o leitor de PDF">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">⇄</span> Comparar códigos</div>
+              <p class="feature-row-description">Compare pares de até três arquivos de texto ou código, sem alterar os originais.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="compare"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="compare" type="button" aria-label="Destacar o comparador de códigos">Destacar</button>
           </article>
           <article class="feature-row">
             <div>
@@ -1040,24 +1176,100 @@
           </div>
         </header>
         <div class="widget-content">
-          <div class="note-toolbar" role="toolbar" aria-label="Formatação da nota">
-            <button class="note-format-button" data-command="bold" type="button" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
-            <button class="note-format-button" data-command="italic" type="button" title="Itálico" aria-label="Itálico"><em>I</em></button>
-            <button class="note-format-button" data-command="underline" type="button" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
-            <button class="note-format-button" data-command="insertUnorderedList" type="button" title="Lista com marcadores" aria-label="Lista com marcadores">•</button>
-            <button class="note-format-button" data-command="insertOrderedList" type="button" title="Lista numerada" aria-label="Lista numerada">1.</button>
-            <button class="note-format-button" data-command="removeFormat" type="button" title="Remover formatação" aria-label="Remover formatação">Tx</button>
+          <div id="note-editor">
+            <div class="note-toolbar" role="toolbar" aria-label="Formatação da nota">
+              <button class="note-format-button" data-command="bold" type="button" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
+              <button class="note-format-button" data-command="italic" type="button" title="Itálico" aria-label="Itálico"><em>I</em></button>
+              <button class="note-format-button" data-command="underline" type="button" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
+              <button class="note-format-button" data-command="insertUnorderedList" type="button" title="Lista com marcadores" aria-label="Lista com marcadores">•</button>
+              <button class="note-format-button" data-command="insertOrderedList" type="button" title="Lista numerada" aria-label="Lista numerada">1.</button>
+              <button class="note-format-button" data-command="removeFormat" type="button" title="Remover formatação" aria-label="Remover formatação">Tx</button>
+            </div>
+            <div class="note-area" id="note" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Suas notas" data-placeholder="Anote uma ideia, um lembrete ou o que não pode esquecer..."></div>
+            <textarea class="note-plain-area" id="note-plain-text" aria-label="Conteúdo do arquivo de texto" spellcheck="false" hidden></textarea>
+            <div class="save-state" id="save-state">Salvo neste dispositivo</div>
+            <div class="note-file-actions">
+              <button class="button" id="note-open-file" type="button">Abrir arquivo</button>
+              <button class="button" id="note-return-to-note" type="button" hidden>Voltar à nota</button>
+              <button class="button" id="note-save-file" type="button">Salvar</button>
+              <button class="button" id="note-save-as" type="button">Salvar como...</button>
+            </div>
+            <details class="note-archive">
+              <summary>Notas guardadas (<span id="saved-note-count">0</span>)</summary>
+              <div class="note-archive-list" id="saved-note-list"></div>
+            </details>
           </div>
-          <div class="note-area" id="note" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Suas notas" data-placeholder="Anote uma ideia, um lembrete ou o que não pode esquecer..."></div>
-          <div class="save-state" id="save-state">Salvo neste dispositivo</div>
-          <div class="note-file-actions">
-            <button class="button" id="note-save-file" type="button">Salvar</button>
-            <button class="button" id="note-save-as" type="button">Salvar como...</button>
+          <section class="note-preview" id="note-preview" aria-label="Pré-visualização do arquivo" hidden>
+            <header class="note-preview-heading">
+              <span class="note-preview-title" id="note-preview-title"></span>
+              <button class="button icon" id="note-preview-close" type="button" aria-label="Fechar visualização">×</button>
+            </header>
+            <div class="note-preview-content" id="note-preview-content"></div>
           </div>
-          <details class="note-archive">
-            <summary>Notas guardadas (<span id="saved-note-count">0</span>)</summary>
-            <div class="note-archive-list" id="saved-note-list"></div>
-          </details>
+        </div>
+      </article>
+
+      <article class="widget" id="pdf-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">▣</span> Leitor de PDF</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="pdf" type="button" aria-label="Destacar o leitor de PDF" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content pdf-widget-content">
+          <div class="pdf-reader-toolbar">
+            <span class="pdf-reader-file-name" id="pdf-file-name">Nenhum arquivo aberto</span>
+            <button class="button primary" id="pdf-open-file" type="button">Abrir PDF</button>
+          </div>
+          <p class="pdf-reader-status" id="pdf-status">Escolha um PDF do computador para visualizar.</p>
+          <div class="pdf-reader-empty" id="pdf-empty">O PDF será exibido aqui. O arquivo original não é copiado para o aplicativo.</div>
+          <iframe class="pdf-frame" id="pdf-frame" title="Leitor de PDF" hidden></iframe>
+        </div>
+      </article>
+
+      <article class="widget" id="compare-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">⇄</span> Comparar códigos</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="compare" type="button" aria-label="Destacar o comparador de códigos" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content code-compare-content">
+          <div class="code-compare-toolbar">
+            <p class="code-compare-status" id="code-compare-status">Compare texto colado ou arquivos de texto/código.</p>
+            <button class="button" id="code-compare-open" type="button">Abrir arquivos</button>
+          </div>
+          <div class="code-compare-inputs">
+            <label class="code-compare-count" for="code-compare-count">Quantidade de textos
+              <select id="code-compare-count">
+                <option value="2">2 textos</option>
+                <option value="3">3 textos</option>
+              </select>
+            </label>
+            <div class="code-compare-source-grid">
+              <label class="code-compare-source"><span>Nome do texto 1</span>
+                <input id="code-compare-name-1" type="text" maxlength="80" value="Texto 1">
+                <span>Conteúdo</span>
+                <textarea id="code-compare-text-1" spellcheck="false" aria-label="Conteúdo do texto 1"></textarea>
+              </label>
+              <label class="code-compare-source"><span>Nome do texto 2</span>
+                <input id="code-compare-name-2" type="text" maxlength="80" value="Texto 2">
+                <span>Conteúdo</span>
+                <textarea id="code-compare-text-2" spellcheck="false" aria-label="Conteúdo do texto 2"></textarea>
+              </label>
+              <label class="code-compare-source" id="code-compare-third-source" hidden><span>Nome do texto 3</span>
+                <input id="code-compare-name-3" type="text" maxlength="80" value="Texto 3">
+                <span>Conteúdo</span>
+                <textarea id="code-compare-text-3" spellcheck="false" aria-label="Conteúdo do texto 3"></textarea>
+              </label>
+            </div>
+            <button class="button primary" id="code-compare-texts" type="button">Comparar textos</button>
+          </div>
+          <select class="code-compare-pair" id="code-compare-pair" aria-label="Escolher o par de textos ou arquivos" hidden></select>
+          <div class="code-compare-empty" id="code-compare-empty">Abra arquivos ou cole os textos acima para começar a comparação.</div>
+          <div class="code-compare-output" id="code-compare-output" hidden></div>
         </div>
       </article>
 
@@ -1226,8 +1438,11 @@
     </div>
   </dialog>
 
+  <button class="note-mini-bubble" id="note-mini-bubble" type="button" aria-label="Reabrir funcionalidade" title="Reabrir funcionalidade">•</button>
   <script src="renderer/features/clock.js"></script>
   <script src="renderer/features/notes.js"></script>
+  <script src="renderer/features/pdf.js"></script>
+  <script src="renderer/features/code-compare.js"></script>
   <script src="renderer/features/tasks.js"></script>
   <script src="renderer/features/password.js"></script>
   <script src="renderer/features/dice.js"></script>

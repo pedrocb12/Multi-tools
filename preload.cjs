@@ -16,7 +16,14 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
     ipcRenderer.invoke("desktop:resize-media-window", width, height, isSticker),
   chooseMediaFiles: () => ipcRenderer.invoke("desktop:choose-media-files"),
   chooseBackgroundImage: () => ipcRenderer.invoke("desktop:choose-background-image"),
+  openNoteFile: () => ipcRenderer.invoke("desktop:open-note-file"),
+  getLastOpenedNoteFile: () => ipcRenderer.invoke("desktop:get-last-opened-note-file"),
+  openPdfFile: () => ipcRenderer.invoke("desktop:open-pdf-file"),
+  getLastOpenedPdfFile: () => ipcRenderer.invoke("desktop:get-last-opened-pdf-file"),
   saveNoteFile: (html, saveAs) => ipcRenderer.invoke("desktop:save-note-file", html, saveAs),
+  saveOpenedNoteFile: (content, saveAs) => ipcRenderer.invoke("desktop:save-open-note-file", content, saveAs),
+  compareCodeFiles: () => ipcRenderer.invoke("desktop:compare-code-files"),
+  compareCodeTexts: (files) => ipcRenderer.invoke("desktop:compare-code-texts", files),
   copyText: (text) => ipcRenderer.invoke("desktop:copy-text", text),
   navigateBrowser: (url) => ipcRenderer.invoke("desktop:browser-navigate", url),
   browserBack: () => ipcRenderer.invoke("desktop:browser-back"),
@@ -30,6 +37,17 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
   getBrowserSites: () => ipcRenderer.invoke("desktop:get-browser-sites"),
   saveBrowserSites: (sites) => ipcRenderer.invoke("desktop:save-browser-sites", sites),
   minimizeWindow: () => ipcRenderer.invoke("desktop:minimize-window"),
+  restoreFloatingWindow: () => ipcRenderer.invoke("desktop:restore-floating-window"),
+  moveFloatingBubble: (x, y) => ipcRenderer.invoke("desktop:move-floating-bubble", x, y),
+  onFloatingBubbleState: (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Callback da bolinha inválido.");
+    ipcRenderer.on("desktop:floating-bubble-state", (_event, visible) => callback(visible));
+  },
+  closeMediaWindow: (mediaId) => ipcRenderer.invoke("desktop:close-media-window", mediaId),
+  onMediaWindowClosed: (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Callback de mídia inválido.");
+    ipcRenderer.on("desktop:media-window-closed", (_event, mediaId) => callback(mediaId));
+  },
   onBrowserState: (callback) => {
     if (typeof callback !== "function") throw new TypeError("Callback do navegador inválido.");
     ipcRenderer.on("browser:state", (_event, state) => callback(state));

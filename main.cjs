@@ -1,11 +1,27 @@
-const { app, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, ipcMain, screen, shell } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { diffLines } = require("diff");
+const mammoth = require("mammoth");
 
 const windows = new Map();
 const browserSessions = new Map();
-const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "browser"];
+const noteFilePaths = new WeakMap();
+const noteFileLineEndings = new WeakMap();
+const floatingBubbleRestoreBounds = new WeakMap();
+const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser"];
+const noteTextExtensions = new Set([
+  ".txt", ".md", ".markdown", ".csv", ".json", ".xml", ".yaml", ".yml",
+  ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".css",
+  ".scss", ".sass", ".less", ".py", ".java", ".c", ".h", ".cc", ".cpp",
+  ".hpp", ".cs", ".go", ".rs", ".php", ".sql", ".sh", ".bash", ".ps1",
+  ".bat", ".cmd", ".ini", ".toml", ".properties", ".env", ".log", ".config",
+  ".gradle", ".kt", ".swift", ".rb", ".vue", ".svelte"
+]);
+const noteTextExtensionsList = Array.from(noteTextExtensions, (extension) => extension.slice(1));
+const maxCodeFileBytes = 5 * 1024 * 1024;
+const floatingBubbleSize = 72;
 const mediaTypes = {
   ".apng": "image/apng",
   ".avif": "image/avif",
@@ -41,6 +57,8 @@ const windowOptions = {
   media: { width: 480, height: 500, minWidth: 360, minHeight: 300, title: "Minha galeria" },
   password: { width: 390, height: 390, minWidth: 320, minHeight: 300, title: "Gerador de senhas" },
   dice: { width: 360, height: 350, minWidth: 300, minHeight: 280, title: "Dados de RPG" },
+  pdf: { width: 680, height: 520, minWidth: 420, minHeight: 320, title: "Leitor de PDF" },
+  compare: { width: 760, height: 620, minWidth: 520, minHeight: 460, title: "Comparar códigos" },
   image: { width: 380, height: 420, minWidth: 180, minHeight: 100, title: "Mídia flutuante" }
 };
 
@@ -69,6 +87,22 @@ function requireNoteWindow(event) {
   const source = BrowserWindow.fromWebContents(event.sender);
   if (!source || (source !== mainWindow && source !== windows.get("widget:note"))) {
     throw new Error("Somente o bloco de notas pode salvar arquivos.");
+  }
+  return source;
+}
+
+function requirePdfWindow(event) {
+  const source = BrowserWindow.fromWebContents(event.sender);
+  if (!source || (source !== mainWindow && source !== windows.get("widget:pdf"))) {
+    throw new Error("Somente o leitor de PDF pode abrir arquivos.");
+  }
+  return source;
+}
+
+function requireCodeCompareWindow(event) {
+  const source = BrowserWindow.fromWebContents(event.sender);
+  if (!source || (source !== mainWindow && source !== windows.get("widget:compare"))) {
+    throw new Error("Somente o comparador de códigos pode abrir arquivos.");
   }
   return source;
 }
@@ -337,6 +371,22 @@ function detachedWidgetKinds() {
   });
 }
 
+function restoreFloatingBubble(window) {
+  const savedState = floatingBubbleRestoreBounds.get(window);
+  if (!savedState) return false;
+  const area = screen.getDisplayMatching(savedState.bounds).workArea;
+  const bounds = {
+    ...savedState.bounds,
+    x: Math.max(area.x, Math.min(savedState.bounds.x, area.x + area.width - savedState.bounds.width)),
+    y: Math.max(area.y, Math.min(savedState.bounds.y, area.y + area.height - savedState.bounds.height))
+  };
+  floatingBubbleRestoreBounds.delete(window);
+  window.setMinimumSize(savedState.minimum[0], savedState.minimum[1]);
+  window.setBounds(bounds);
+  window.webContents.send("desktop:floating-bubble-state", false);
+  return true;
+}
+
 function webPreferences() {
   return {
     preload: path.join(__dirname, "preload.cjs"),
@@ -372,6 +422,7 @@ function createDetachedWindow(key, kind, query) {
   const isMediaWindow = key.startsWith("media:");
   const existing = windows.get(key);
   if (existing && !existing.isDestroyed()) {
+    restoreFloatingBubble(existing);
     if (isMediaWindow) existing.setAlwaysOnTop(true, "screen-saver");
     if (existing.isMinimized()) existing.restore();
     existing.show();
@@ -382,22 +433,30 @@ function createDetachedWindow(key, kind, query) {
 
   const options = windowOptions[kind];
   const area = screen.getPrimaryDisplay().workArea;
+  const maxWidth = Math.floor(area.width * 0.65);
+  const maxHeight = Math.floor(area.height * 0.65);
+  const width = Math.min(options.width, maxWidth);
+  const height = Math.min(options.height, maxHeight);
+  const minWidth = Math.min(options.minWidth, width);
+  const minHeight = Math.min(options.minHeight, height);
   const offset = (windows.size % 5) * 34;
   const x = Math.max(area.x, Math.min(
-    area.x + Math.round((area.width - options.width) / 2) + offset,
-    area.x + area.width - options.width
+    area.x + Math.round((area.width - width) / 2) + offset,
+    area.x + area.width - width
   ));
   const y = Math.max(area.y, Math.min(
-    area.y + Math.round((area.height - options.height) / 2) + offset,
-    area.y + area.height - options.height
+    area.y + Math.round((area.height - height) / 2) + offset,
+    area.y + area.height - height
   ));
   const window = new BrowserWindow({
     x,
     y,
-    width: options.width,
-    height: options.height,
-    minWidth: options.minWidth,
-    minHeight: options.minHeight,
+    width,
+    height,
+    minWidth,
+    minHeight,
+    maxWidth,
+    maxHeight,
     title: options.title,
     frame: false,
     transparent: true,
@@ -421,7 +480,15 @@ function createDetachedWindow(key, kind, query) {
   window.on("closed", () => {
     if (windows.get(key) === window) {
       windows.delete(key);
-      notifyWidgetStatus(kind, false);
+      if (isMediaWindow) {
+        const mediaId = Number(key.slice("media:".length));
+        if (Number.isSafeInteger(mediaId) && mainWindow && !mainWindow.isDestroyed() &&
+            !mainWindow.webContents.isDestroyed()) {
+          mainWindow.webContents.send("desktop:media-window-closed", mediaId);
+        }
+      } else {
+        notifyWidgetStatus(kind, false);
+      }
     }
   });
   return window;
@@ -440,13 +507,19 @@ function createBrowserWindow(initialUrl) {
   }
 
   const area = screen.getPrimaryDisplay().workArea;
+  const maxWidth = Math.floor(area.width * 0.65);
+  const maxHeight = Math.floor(area.height * 0.65);
+  const width = Math.min(900, maxWidth);
+  const height = Math.min(680, maxHeight);
   const window = new BrowserWindow({
-    x: Math.max(area.x, area.x + Math.round((area.width - 900) / 2)),
-    y: Math.max(area.y, area.y + Math.round((area.height - 680) / 2)),
-    width: 900,
-    height: 680,
-    minWidth: 520,
-    minHeight: 360,
+    x: Math.max(area.x, area.x + Math.round((area.width - width) / 2)),
+    y: Math.max(area.y, area.y + Math.round((area.height - height) / 2)),
+    width,
+    height,
+    minWidth: Math.min(520, width),
+    minHeight: Math.min(360, height),
+    maxWidth,
+    maxHeight,
     title: "Meu Espaço — Navegador",
     frame: false,
     transparent: false,
@@ -522,6 +595,7 @@ ipcMain.handle("desktop:show-widget", (event, kind) => {
   if (!widgetKinds.includes(kind)) throw new Error("Componente inválido.");
   const window = windows.get(`widget:${kind}`);
   if (!window || window.isDestroyed()) throw new Error("A janela flutuante não está aberta.");
+  restoreFloatingBubble(window);
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -541,6 +615,239 @@ ipcMain.handle("desktop:return-widgets", (event) => {
 ipcMain.handle("desktop:get-detached-widgets", (event) => {
   requireMainWindow(event);
   return detachedWidgetKinds();
+});
+
+function isRestorableNotePath(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  return noteTextExtensions.has(extension) || extension === ".docx";
+}
+
+async function openNoteFilePath(filePath, source) {
+  const extension = path.extname(filePath).toLowerCase();
+  const fileName = path.basename(filePath);
+  if (noteTextExtensions.has(extension)) {
+    const rawContent = await fs.readFile(filePath, "utf8");
+    const lineEnding = rawContent.includes("\r\n") ? "\r\n" : "\n";
+    noteFilePaths.set(source.webContents, filePath);
+    noteFileLineEndings.set(source.webContents, lineEnding);
+    return {
+      canceled: false,
+      kind: "text",
+      content: rawContent.replace(/^\uFEFF/, ""),
+      fileName
+    };
+  }
+  if (extension === ".docx") {
+    const { value } = await mammoth.convertToHtml({ path: filePath });
+    return { canceled: false, kind: "docx", html: value, fileName };
+  }
+  throw new Error("Este arquivo não pode ser visualizado pelo bloco de notas.");
+}
+
+async function loadRememberedFilePath(fileName) {
+  const preferencePath = path.join(app.getPath("userData"), fileName);
+  let content;
+  try {
+    content = await fs.readFile(preferencePath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  const preference = JSON.parse(content);
+  if (!preference || typeof preference.filePath !== "string" || !path.isAbsolute(preference.filePath)) {
+    throw new Error("O caminho do arquivo lembrado está inválido.");
+  }
+  return preference.filePath;
+}
+
+async function rememberFilePathForStartup(fileName, filePath) {
+  const preferencePath = path.join(app.getPath("userData"), fileName);
+  const temporaryPath = preferencePath + ".tmp";
+  await fs.writeFile(temporaryPath, JSON.stringify({ filePath }), "utf8");
+  await fs.rename(temporaryPath, preferencePath);
+}
+
+async function loadRememberedNoteFilePath() {
+  const filePath = await loadRememberedFilePath("last-opened-note-file.json");
+  return filePath && isRestorableNotePath(filePath) ? filePath : null;
+}
+
+function isPdfPath(filePath) {
+  return path.extname(filePath).toLowerCase() === ".pdf";
+}
+
+async function openPdfFilePath(filePath) {
+  if (!isPdfPath(filePath)) throw new Error("Selecione um arquivo PDF.");
+  await fs.access(filePath);
+  return { canceled: false, fileUrl: pathToFileURL(filePath).href, fileName: path.basename(filePath) };
+}
+
+async function rememberNoteFilePathForStartup(filePath) {
+  await rememberFilePathForStartup("last-opened-note-file.json", filePath);
+}
+
+async function rememberPdfFilePathForStartup(filePath) {
+  await rememberFilePathForStartup("last-opened-pdf-file.json", filePath);
+}
+
+ipcMain.handle("desktop:open-note-file", async (event) => {
+  const source = requireNoteWindow(event);
+  const result = await dialog.showOpenDialog(source, {
+    title: "Abrir arquivo",
+    properties: ["openFile"],
+    filters: [
+      { name: "Textos e códigos", extensions: noteTextExtensionsList },
+      { name: "Word", extensions: ["docx"] },
+      { name: "Todos os arquivos", extensions: ["*"] }
+    ]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+
+  const filePath = result.filePaths[0];
+  if (isRestorableNotePath(filePath)) {
+    const openedFile = await openNoteFilePath(filePath, source);
+    await rememberNoteFilePathForStartup(filePath);
+    return openedFile;
+  }
+
+  const openError = await shell.openPath(filePath);
+  if (openError) throw new Error(`Não foi possível abrir o arquivo: ${openError}`);
+  return { canceled: false, kind: "external", fileName: path.basename(filePath) };
+});
+
+ipcMain.handle("desktop:get-last-opened-note-file", async (event) => {
+  const source = requireNoteWindow(event);
+  const filePath = await loadRememberedNoteFilePath();
+  return filePath ? openNoteFilePath(filePath, source) : null;
+});
+
+ipcMain.handle("desktop:open-pdf-file", async (event) => {
+  const source = requirePdfWindow(event);
+  const result = await dialog.showOpenDialog(source, {
+    title: "Abrir PDF",
+    properties: ["openFile"],
+    filters: [
+      { name: "Arquivos PDF", extensions: ["pdf"] },
+      { name: "Todos os arquivos", extensions: ["*"] }
+    ]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  const filePath = result.filePaths[0];
+  const openedFile = await openPdfFilePath(filePath);
+  await rememberPdfFilePathForStartup(filePath);
+  return openedFile;
+});
+
+ipcMain.handle("desktop:get-last-opened-pdf-file", async (event) => {
+  requirePdfWindow(event);
+  let filePath = await loadRememberedFilePath("last-opened-pdf-file.json");
+  if (filePath && !isPdfPath(filePath)) throw new Error("O caminho do último PDF está inválido.");
+  if (!filePath) {
+    const previousNotePath = await loadRememberedFilePath("last-opened-note-file.json");
+    if (!previousNotePath || !isPdfPath(previousNotePath)) return null;
+    filePath = previousNotePath;
+    await rememberPdfFilePathForStartup(filePath);
+  }
+  return openPdfFilePath(filePath);
+});
+
+ipcMain.handle("desktop:save-open-note-file", async (event, content, saveAs) => {
+  const source = requireNoteWindow(event);
+  if (typeof content !== "string") throw new Error("O conteúdo do arquivo de texto é inválido.");
+  if (typeof saveAs !== "boolean") throw new Error("A opção de salvamento é inválida.");
+
+  let filePath = saveAs ? null : noteFilePaths.get(source.webContents);
+  if (!filePath) {
+    const result = await dialog.showSaveDialog(source, {
+      title: "Salvar arquivo de texto",
+      defaultPath: path.join(app.getPath("documents"), "novo-arquivo.txt"),
+      filters: [{ name: "Textos e códigos", extensions: noteTextExtensionsList }]
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    filePath = result.filePath;
+    if (!path.extname(filePath)) filePath += ".txt";
+    if (!noteTextExtensions.has(path.extname(filePath).toLowerCase())) {
+      throw new Error("Escolha uma extensão de texto ou código compatível.");
+    }
+  }
+
+  const lineEnding = noteFileLineEndings.get(source.webContents) || "\n";
+  const fileContent = content.replace(/\r\n/g, "\n").replace(/\n/g, lineEnding);
+  await fs.writeFile(filePath, fileContent, "utf8");
+  noteFilePaths.set(source.webContents, filePath);
+  let restoreWarning;
+  try {
+    await rememberNoteFilePathForStartup(filePath);
+  } catch (error) {
+    console.error("The text file was saved, but its path could not be remembered:", error);
+    restoreWarning = error.message;
+  }
+  return { canceled: false, filePath, restoreWarning };
+});
+
+function buildCodeComparisons(files) {
+  const comparisons = [];
+  for (let leftIndex = 0; leftIndex < files.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < files.length; rightIndex += 1) {
+      const changes = diffLines(files[leftIndex].content, files[rightIndex].content)
+        .map(({ value, added, removed }) => ({
+          value,
+          added: Boolean(added),
+          removed: Boolean(removed)
+        }));
+      comparisons.push({ leftIndex, rightIndex, changes });
+    }
+  }
+  return comparisons;
+}
+
+ipcMain.handle("desktop:compare-code-files", async (event) => {
+  const source = requireCodeCompareWindow(event);
+  const result = await dialog.showOpenDialog(source, {
+    title: "Selecione dois ou três arquivos de texto ou código",
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "Textos e códigos", extensions: noteTextExtensionsList }]
+  });
+  if (result.canceled) return { canceled: true };
+  if (result.filePaths.length < 2 || result.filePaths.length > 3) {
+    throw new Error("Selecione dois ou três arquivos para comparar.");
+  }
+
+  const stats = await Promise.all(result.filePaths.map((filePath) => fs.stat(filePath)));
+  if (stats.some((stat) => !stat.isFile() || stat.size > maxCodeFileBytes)) {
+    throw new Error("Cada arquivo para comparação deve ser um arquivo de até 5 MB.");
+  }
+  const files = await Promise.all(result.filePaths.map(async (filePath) => ({
+    name: path.basename(filePath),
+    content: await fs.readFile(filePath, "utf8")
+  })));
+  return {
+    canceled: false,
+    files: files.map(({ name }) => name),
+    comparisons: buildCodeComparisons(files)
+  };
+});
+
+ipcMain.handle("desktop:compare-code-texts", (event, sourceFiles) => {
+  requireCodeCompareWindow(event);
+  if (!Array.isArray(sourceFiles) || sourceFiles.length < 2 || sourceFiles.length > 3) {
+    throw new Error("Informe dois ou três textos para comparar.");
+  }
+  const files = sourceFiles.map((file, index) => {
+    if (!file || typeof file.name !== "string" || typeof file.content !== "string") {
+      throw new Error("Os textos para comparação são inválidos.");
+    }
+    const name = file.name.trim() || `Texto ${index + 1}`;
+    if (name.length > 80) throw new Error("O nome de cada texto deve ter no máximo 80 caracteres.");
+    if (Buffer.byteLength(file.content, "utf8") > maxCodeFileBytes) {
+      throw new Error("Cada texto para comparação deve ter no máximo 5 MB.");
+    }
+    return { name, content: file.content };
+  });
+  return {
+    files: files.map(({ name }) => name),
+    comparisons: buildCodeComparisons(files)
+  };
 });
 
 function loadLastNoteFilePath() {
@@ -753,7 +1060,49 @@ ipcMain.handle("desktop:minimize-window", (event) => {
   if (!window || !Array.from(windows.values()).includes(window)) {
     throw new Error("Somente uma janela flutuante pode ser minimizada.");
   }
-  window.minimize();
+  if (floatingBubbleRestoreBounds.has(window)) return true;
+  floatingBubbleRestoreBounds.set(window, {
+    bounds: window.getBounds(),
+    minimum: window.getMinimumSize()
+  });
+  const area = screen.getDisplayMatching(window.getBounds()).workArea;
+  window.setAlwaysOnTop(true);
+  window.setMinimumSize(floatingBubbleSize, floatingBubbleSize);
+  window.setBounds({
+    x: area.x + area.width - floatingBubbleSize - 12,
+    y: area.y + area.height - floatingBubbleSize - 12,
+    width: floatingBubbleSize,
+    height: floatingBubbleSize
+  });
+  window.webContents.send("desktop:floating-bubble-state", true);
+  return true;
+});
+
+ipcMain.handle("desktop:restore-floating-window", (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || !Array.from(windows.values()).includes(window)) {
+    throw new Error("Somente uma janela flutuante pode ser reaberta.");
+  }
+  if (!restoreFloatingBubble(window)) return false;
+  window.show();
+  window.focus();
+  return true;
+});
+
+ipcMain.handle("desktop:move-floating-bubble", (event, x, y) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || !Array.from(windows.values()).includes(window) ||
+      !floatingBubbleRestoreBounds.has(window)) {
+    throw new Error("A janela flutuante não está minimizada como bolinha.");
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Posição da bolinha inválida.");
+  const area = screen.getDisplayNearestPoint({
+    x: Math.round(x + floatingBubbleSize / 2),
+    y: Math.round(y + floatingBubbleSize / 2)
+  }).workArea;
+  const nextX = Math.max(area.x, Math.min(Math.round(x), area.x + area.width - floatingBubbleSize));
+  const nextY = Math.max(area.y, Math.min(Math.round(y), area.y + area.height - floatingBubbleSize));
+  window.setPosition(nextX, nextY);
   return true;
 });
 
@@ -762,6 +1111,15 @@ ipcMain.handle("desktop:open-media-window", (event, mediaId) => {
   const id = Number(mediaId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("Identificador de mídia inválido.");
   createDetachedWindow(`media:${id}`, "image", { media: String(id) });
+  return true;
+});
+
+ipcMain.handle("desktop:close-media-window", (event, mediaId) => {
+  requireAppWindow(event);
+  const id = Number(mediaId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error("Identificador de mídia inválido.");
+  const window = windows.get(`media:${id}`);
+  if (window && !window.isDestroyed()) window.close();
   return true;
 });
 
@@ -780,11 +1138,11 @@ ipcMain.handle("desktop:resize-media-window", (event, naturalWidth, naturalHeigh
   const workArea = screen.getDisplayMatching(window.getBounds()).workArea;
   const minWidth = isSticker ? 80 : 180;
   const minHeight = isSticker ? 60 : 100;
-  const maxWidth = Math.max(minWidth, workArea.width - (isSticker ? 0 : 24));
-  const maxHeight = Math.max(minHeight, workArea.height - (isSticker ? 0 : 60));
+  const maxWidth = Math.max(minWidth, Math.floor(workArea.width * 0.65));
+  const maxHeight = Math.max(minHeight, Math.floor(workArea.height * 0.65));
   const scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight);
-  const width = Math.min(workArea.width, Math.max(minWidth, Math.ceil(naturalWidth * scale) + (isSticker ? 0 : 18)));
-  const height = Math.min(workArea.height, Math.max(minHeight, Math.ceil(naturalHeight * scale) + (isSticker ? 0 : 58)));
+  const width = Math.min(workArea.width, maxWidth, Math.max(minWidth, Math.ceil(naturalWidth * scale) + (isSticker ? 0 : 18)));
+  const height = Math.min(workArea.height, maxHeight, Math.max(minHeight, Math.ceil(naturalHeight * scale) + (isSticker ? 0 : 58)));
   window.setMinimumSize(minWidth, minHeight);
   const bounds = window.getBounds();
   const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
@@ -806,8 +1164,10 @@ ipcMain.on("desktop:resize-window", (event, requestedWidth, requestedHeight) => 
 
   const area = screen.getDisplayMatching(window.getBounds()).workArea;
   const minimum = window.getMinimumSize();
-  const width = Math.max(minimum[0], Math.min(area.width, Math.round(requestedWidth)));
-  const height = Math.max(minimum[1], Math.min(area.height, Math.round(requestedHeight)));
+  const maxWidth = Math.max(minimum[0], Math.min(area.width, Math.floor(area.width * 0.65)));
+  const maxHeight = Math.max(minimum[1], Math.min(area.height, Math.floor(area.height * 0.65)));
+  const width = Math.max(minimum[0], Math.min(maxWidth, Math.round(requestedWidth)));
+  const height = Math.max(minimum[1], Math.min(maxHeight, Math.round(requestedHeight)));
   const bounds = window.getBounds();
   const x = Math.max(area.x, Math.min(bounds.x, area.x + area.width - width));
   const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - height));

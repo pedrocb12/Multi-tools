@@ -25,6 +25,55 @@
   var draftShortcut = "";
   var navigationFailed = false;
   var sitesSaving = false;
+  var floatingBubble = document.getElementById("floating-bubble");
+  var bubblePointer = null;
+  var bubbleDragged = false;
+  var bubbleMovePending = false;
+
+  desktop.onFloatingBubbleState(function (visible) {
+    document.body.classList.toggle("floating-bubble-mode", visible);
+    floatingBubble.hidden = !visible;
+  });
+  floatingBubble.addEventListener("pointerdown", function (event) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    bubblePointer = {
+      id: event.pointerId,
+      startX: event.screenX,
+      startY: event.screenY,
+      offsetX: event.screenX - window.screenX,
+      offsetY: event.screenY - window.screenY
+    };
+    bubbleDragged = false;
+    floatingBubble.setPointerCapture(event.pointerId);
+  });
+  floatingBubble.addEventListener("pointermove", function (event) {
+    if (!bubblePointer || event.pointerId !== bubblePointer.id) return;
+    var deltaX = event.screenX - bubblePointer.startX;
+    var deltaY = event.screenY - bubblePointer.startY;
+    if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) bubbleDragged = true;
+    if (!bubbleDragged || bubbleMovePending) return;
+    bubbleMovePending = true;
+    desktop.moveFloatingBubble(event.screenX - bubblePointer.offsetX, event.screenY - bubblePointer.offsetY)
+      .catch(function (error) { status.textContent = "Não foi possível mover a bolinha: " + error.message; })
+      .finally(function () { bubbleMovePending = false; });
+  });
+  floatingBubble.addEventListener("pointerup", function (event) {
+    if (bubblePointer && event.pointerId === bubblePointer.id) {
+      bubblePointer = null;
+      if (bubbleDragged) window.setTimeout(function () { bubbleDragged = false; }, 0);
+    }
+  });
+  floatingBubble.addEventListener("pointercancel", function () { bubblePointer = null; });
+  floatingBubble.addEventListener("click", function () {
+    if (bubbleDragged) {
+      bubbleDragged = false;
+      return;
+    }
+    desktop.restoreFloatingWindow().catch(function (error) {
+      status.textContent = "Não foi possível reabrir o navegador: " + error.message;
+    });
+  });
 
   function addressToUrl(value) {
     var text = value.trim();

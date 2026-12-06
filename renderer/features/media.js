@@ -11,8 +11,12 @@
     var mediaGrid = document.getElementById("media-grid");
     var mediaInput = document.getElementById("media-input");
     context.state.mediaFiles = Array.isArray(context.state.mediaFiles) ? context.state.mediaFiles : [];
+    context.state.mediaPopouts = Array.isArray(context.state.mediaPopouts)
+      ? context.state.mediaPopouts.filter(function (id) { return Number.isSafeInteger(id) && id > 0; })
+      : [];
     var mediaFiles = context.state.mediaFiles.slice();
     var sessionMediaFiles = [];
+    var openedDesktopPopouts = new Set();
     var mediaPopoutUrls = [];
     var mediaDb;
     var mediaUrls = [];
@@ -112,6 +116,14 @@
         remove.addEventListener("click", function () {
           var removal;
           var reloadMedia = true;
+          context.state.mediaPopouts = context.state.mediaPopouts.filter(function (id) {
+            return id !== file.id;
+          });
+          if (desktop) {
+            desktop.closeMediaWindow(file.id).catch(function (error) {
+              context.showToast("Não foi possível fechar a janela da mídia: " + error.message);
+            });
+          }
           if (file.filePath) {
             context.state.mediaFiles = context.state.mediaFiles.filter(function (entry) { return entry.id !== file.id; });
             removal = Promise.resolve();
@@ -238,6 +250,11 @@
 
     function createMediaPopout(file, left, top) {
       if (desktop) {
+        if (context.state.mediaPopouts.indexOf(file.id) === -1) {
+          context.state.mediaPopouts.push(file.id);
+          context.saveState();
+        }
+        openedDesktopPopouts.add(file.id);
         desktop.openMediaWindow(file.id).catch(function () {
           context.showToast("Não foi possível abrir esta mídia em uma janela própria.");
         });
@@ -284,6 +301,27 @@
         mediaFiles = files;
         renderMedia(files);
         if (!desktop) renderMediaPopouts(files);
+        else if (context.isControlPanel) restoreDesktopMediaPopouts(files);
+      });
+    }
+
+    function restoreDesktopMediaPopouts(files) {
+      var fileIds = new Set(files.map(function (file) { return file.id; }));
+      var validIds = [];
+      context.state.mediaPopouts.forEach(function (id) {
+        if (fileIds.has(id) && validIds.indexOf(id) === -1) validIds.push(id);
+      });
+      if (validIds.length !== context.state.mediaPopouts.length) {
+        context.state.mediaPopouts = validIds;
+        context.saveState();
+      }
+      validIds.forEach(function (id) {
+        if (openedDesktopPopouts.has(id)) return;
+        openedDesktopPopouts.add(id);
+        desktop.openMediaWindow(id).catch(function (error) {
+          openedDesktopPopouts.delete(id);
+          context.showToast("Não foi possível reabrir uma mídia salva: " + error.message);
+        });
       });
     }
 
@@ -376,6 +414,7 @@
 
     context.onStorage(function () {
       context.state.mediaFiles = Array.isArray(context.state.mediaFiles) ? context.state.mediaFiles : [];
+      context.state.mediaPopouts = Array.isArray(context.state.mediaPopouts) ? context.state.mediaPopouts : [];
       context.state.looseMedia = Array.isArray(context.state.looseMedia) ? context.state.looseMedia : [];
       getMediaFiles().then(function (files) {
         mediaFiles = files;
@@ -385,6 +424,17 @@
         context.showToast("Não foi possível atualizar a galeria: " + error.message);
       });
     });
+
+    if (desktop && context.isControlPanel) {
+      desktop.onMediaWindowClosed(function (mediaId) {
+        openedDesktopPopouts.delete(mediaId);
+        var savedPopouts = context.state.mediaPopouts || [];
+        var remaining = savedPopouts.filter(function (id) { return id !== mediaId; });
+        if (remaining.length === savedPopouts.length) return;
+        context.state.mediaPopouts = remaining;
+        context.saveState();
+      });
+    }
 
     function nextMediaId() {
       var id = Date.now();

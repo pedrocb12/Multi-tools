@@ -1,6 +1,6 @@
 {
   "name": "meu-espaco",
-  "version": "1.0.13",
+  "version": "1.0.19",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",
@@ -30,5 +30,9 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }
+  },
+  "dependencies": {
+    "diff": "^9.0.0",
+    "mammoth": "^1.13.0"
   }
 }
