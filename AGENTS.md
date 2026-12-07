@@ -2,6 +2,14 @@
 
 Este arquivo orienta agentes que executam, mantem ou alteram o Meu Espaco. Leia tambem o [README.md](./README.md), que e a referencia detalhada de funcionalidades, dados, estrutura e fluxos de desenvolvimento.
 
+## Conclusao integral das tarefas
+
+- Trate o pedido do usuario como um objetivo a concluir, nao como convite para fazer apenas uma alteracao isolada ou um prototipo. Integre todas as partes solicitadas nos fluxos existentes, incluindo interface, estado, persistencia, processo principal, preload, estilos, documentacao e empacotamento quando aplicavel.
+- Antes de responder, confira o pedido original e valide cada requisito solicitado. Continue trabalhando enquanto houver partes autorizadas e necessarias pendentes; nao encerre com uma promessa de continuar depois, uma lista de itens ainda por fazer ou uma mudanca parcial apresentada como entrega.
+- Se houver uma limitacao real, primeiro conclua tudo que puder sem essa dependencia. Entao explique precisamente o bloqueio, o que foi concluido e qual requisito depende da limitacao. Nao invente conclusao nem alegue testes ou validacoes que nao executou.
+- Para tarefas de codigo, leia as instrucoes locais, inspecione o fluxo completo antes de editar, integre a solucao, rode as validacoes aplicaveis e revise o diff antes da resposta final. Quando o usuario pedir um executavel ou o fluxo do projeto exigir distribuicao, gere-o e confira os artefatos antes de encerrar.
+- Mantenha o foco no objetivo completo do usuario. Nao substitua a implementacao por planejamento, comentarios de andamento ou alteracoes cosmeticas fora do escopo.
+
 ## Contexto rapido
 
 - Aplicativo desktop para Windows, feito com Electron e JavaScript sem framework de interface.

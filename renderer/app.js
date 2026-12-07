@@ -15,7 +15,7 @@
   var query = new URLSearchParams(window.location.search);
   var detachedWidget = query.get("widget");
   var detachedMediaId = query.get("media");
-  if (detachedMediaId && noteMiniBubble) {
+  if ((detachedMediaId || detachedWidget === "character") && noteMiniBubble) {
     noteMiniBubble.remove();
     noteMiniBubble = null;
   }
@@ -117,7 +117,7 @@
     }
   }
 
-  if (desktop && (detachedWidget || detachedMediaId) && noteMiniBubble) {
+  if (desktop && (detachedWidget || detachedMediaId) && noteMiniBubble && detachedWidget !== "character") {
     var bubblePointer = null;
     var bubbleDragged = false;
     var bubbleMovePending = false;
@@ -267,6 +267,7 @@
   var appearance = features.appearance(context);
   context.applyPreferences = appearance.applyPreferences;
   context.transparencyToggle = appearance.transparencyToggle;
+  features.character(context);
   features.dashboard(context);
   features.media(context);
   features.pdf(context);

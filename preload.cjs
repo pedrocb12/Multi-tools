@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
   },
   resizeWindow: (width, height) => ipcRenderer.send("desktop:resize-window", width, height),
   setFeatureShortcuts: (shortcuts) => ipcRenderer.invoke("desktop:set-feature-shortcuts", shortcuts),
+  getForegroundActivity: () => ipcRenderer.invoke("desktop:get-foreground-activity"),
   setCloseShortcut: (accelerator) => ipcRenderer.invoke("desktop:set-close-shortcut", accelerator),
   closeWindow: () => ipcRenderer.send("desktop:close-window")
 });

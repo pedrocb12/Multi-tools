@@ -1,6 +1,6 @@
 {
-  "name": "meu-espaco",
-  "version": "1.0.31",
+  "name": "mult-tools",
+  "version": "1.0.32",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",
@@ -13,9 +13,9 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.meuespaco.desktop",
-    "productName": "Meu Espaço",
-    "artifactName": "Meu Espaço Atualizador ${version}.${ext}",
+    "appId": "com.multtools.desktop",
+    "productName": "Mult-tools",
+    "artifactName": "Mult-tools ${version}.${ext}",
     "files": [
       "index.html",
       "browser.html",

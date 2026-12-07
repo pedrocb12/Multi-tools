@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, ipcMain, screen, shell } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { execFile } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { diffLines } = require("diff");
@@ -20,7 +21,7 @@ const noteFilePaths = new WeakMap();
 const noteFileLineEndings = new WeakMap();
 const floatingBubbleRestoreBounds = new WeakMap();
 const backgroundRemovalPreviews = new Map();
-const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal"];
+const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal", "character"];
 const noteTextExtensions = new Set([
   ".txt", ".md", ".markdown", ".csv", ".json", ".xml", ".yaml", ".yml",
   ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".css",
@@ -60,6 +61,53 @@ let registeredGlobalShortcuts = new Map();
 let lastNoteFilePath;
 let noteFilePathLoadPromise;
 
+async function copyMissingUserData(sourceDirectory, targetDirectory) {
+  const transientNames = new Set(["SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile", "Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"]);
+  let entries;
+  try {
+    entries = await fs.readdir(sourceDirectory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+  await fs.mkdir(targetDirectory, { recursive: true });
+  for (const entry of entries) {
+    if (transientNames.has(entry.name)) continue;
+    const sourcePath = path.join(sourceDirectory, entry.name);
+    const targetPath = path.join(targetDirectory, entry.name);
+    if (entry.isDirectory()) {
+      await copyMissingUserData(sourcePath, targetPath);
+      continue;
+    }
+    try {
+      await fs.copyFile(sourcePath, targetPath, fs.constants.COPYFILE_EXCL);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+  }
+  return true;
+}
+
+async function migrateLegacyUserData() {
+  const currentUserData = path.resolve(app.getPath("userData"));
+  const appData = app.getPath("appData");
+  const legacyDirectories = [
+    path.join(appData, "meu-espaco"),
+    path.join(appData, "Meu Espaço"),
+    path.join(appData, "Meu Espaco")
+  ].filter((directory, index, directories) =>
+    path.resolve(directory) !== currentUserData && directories.indexOf(directory) === index
+  );
+  for (const legacyDirectory of legacyDirectories) {
+    try {
+      const copied = await copyMissingUserData(legacyDirectory, currentUserData);
+      if (copied) console.info(`Legacy user data merged from ${legacyDirectory}.`);
+    } catch (error) {
+      console.error(`Could not migrate legacy user data from ${legacyDirectory}:`, error);
+    }
+  }
+}
+
 const windowOptions = {
   clock: { width: 340, height: 230, minWidth: 260, minHeight: 175, title: "Relógio" },
   note: { width: 390, height: 400, minWidth: 310, minHeight: 260, title: "Bloco de notas" },
@@ -70,13 +118,17 @@ const windowOptions = {
   pdf: { width: 680, height: 520, minWidth: 420, minHeight: 320, title: "Leitor de PDF" },
   compare: { width: 760, height: 620, minWidth: 520, minHeight: 460, title: "Comparar códigos" },
   "background-removal": { width: 920, height: 740, minWidth: 560, minHeight: 440, title: "Remover fundo" },
+  character: { width: 520, height: 620, minWidth: 280, minHeight: 320, title: "Personagem — Mult-tools" },
   image: { width: 380, height: 420, minWidth: 180, minHeight: 100, title: "Mídia flutuante" }
 };
 
 function notifyWidgetStatus(kind, detached) {
-  if (!widgetKinds.includes(kind) || !mainWindow || mainWindow.isDestroyed() ||
-      mainWindow.webContents.isDestroyed()) return;
-  mainWindow.webContents.send("desktop:widget-status", kind, detached);
+  if (!widgetKinds.includes(kind)) return;
+  const targets = [mainWindow, ...windows.values()];
+  targets.forEach((target) => {
+    if (!target || target.isDestroyed() || target.webContents.isDestroyed()) return;
+    target.webContents.send("desktop:widget-status", kind, detached);
+  });
 }
 
 function requireMainWindow(event) {
@@ -477,7 +529,7 @@ function createMainWindow() {
     height: 850,
     minWidth: 360,
     minHeight: 520,
-    title: "Meu Espaço",
+    title: "Mult-tools",
     autoHideMenuBar: true,
     alwaysOnTop: true,
     show: false,
@@ -549,6 +601,9 @@ function createDetachedWindow(key, kind, query) {
   });
 
   if (isMediaWindow) window.setAlwaysOnTop(true, "screen-saver");
+  if (kind === "character") {
+    window.setAlwaysOnTop(true, "screen-saver");
+  }
 
   windows.set(key, window);
   notifyWidgetStatus(kind, true);
@@ -605,7 +660,7 @@ function createBrowserWindow(initialUrl) {
     minHeight: Math.min(360, height),
     maxWidth,
     maxHeight,
-    title: "Meu Espaço — Navegador",
+    title: "Mult-tools — Navegador",
     frame: false,
     transparent: false,
     backgroundColor: "#10141d",
@@ -1220,7 +1275,7 @@ ipcMain.handle("desktop:browser-select-tab", (event, tabId) => {
   session.activeTabId = tabId;
   const activeTab = getActiveBrowserTab(session);
   const title = activeTab.view.webContents.getTitle();
-  window.setTitle(title ? `${title} — Meu Espaço` : "Meu Espaço — Navegador");
+  window.setTitle(title ? `${title} — Mult-tools` : "Mult-tools — Navegador");
   resizeBrowserViews(window);
   sendBrowserState(window);
   return true;
@@ -1346,9 +1401,8 @@ ipcMain.handle("desktop:move-media-window-by", (event, deltaX, deltaY) => {
     throw new Error("Deslocamento da janela de mídia inválido.");
   }
   const bounds = window.getBounds();
-  const workArea = screen.getDisplayMatching(bounds).workArea;
-  const x = Math.max(workArea.x, Math.min(bounds.x + Math.round(deltaX), workArea.x + workArea.width - bounds.width));
-  const y = Math.max(workArea.y, Math.min(bounds.y + Math.round(deltaY), workArea.y + workArea.height - bounds.height));
+  const x = bounds.x + Math.round(deltaX);
+  const y = bounds.y + Math.round(deltaY);
   window.setPosition(x, y);
   return true;
 });
@@ -1375,8 +1429,8 @@ ipcMain.handle("desktop:resize-media-window", (event, naturalWidth, naturalHeigh
   const height = Math.min(workArea.height, maxHeight, Math.max(minHeight, Math.ceil(naturalHeight * scale) + (isSticker ? 0 : 58)));
   window.setMinimumSize(minWidth, minHeight);
   const bounds = window.getBounds();
-  const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
-  const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height));
+  const x = bounds.x;
+  const y = bounds.y;
   window.setBounds({ x, y, width, height });
   return { width, height };
 });
@@ -1434,6 +1488,19 @@ ipcMain.handle("desktop:set-feature-shortcuts", (event, shortcuts) => {
   return true;
 });
 
+ipcMain.handle("desktop:get-foreground-activity", (event) => {
+  const source = BrowserWindow.fromWebContents(event.sender);
+  if (!source || (source !== mainWindow && !Array.from(windows.values()).includes(source))) throw new Error("Janela nÃ£o autorizada.");
+  return new Promise((resolve) => {
+    const script = "$sig='[DllImport(\"user32.dll\")]public static extern IntPtr GetForegroundWindow();[DllImport(\"user32.dll\")]public static extern uint GetWindowThreadProcessId(IntPtr hWnd,out uint p);'; Add-Type -MemberDefinition $sig -Name W -Namespace N; $id=0; [N.W]::GetWindowThreadProcessId([N.W]::GetForegroundWindow(),[ref]$id)|Out-Null; Get-CimInstance Win32_Process -Filter \"ProcessId=$id\" | Select-Object -First 1 Name,CommandLine | ConvertTo-Json -Compress";
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 2500, windowsHide: true, maxBuffer: 4096 }, (error, stdout) => {
+      if (error || !stdout.trim()) return resolve(null);
+      try { const item = JSON.parse(stdout); resolve({ name: String(item.Name || ""), commandLine: String(item.CommandLine || "") }); }
+      catch (_) { resolve(null); }
+    });
+  });
+});
+
 ipcMain.handle("desktop:set-close-shortcut", (event, accelerator) => {
   requireMainWindow(event);
   if (typeof accelerator !== "string" || accelerator.length > 80) {
@@ -1461,6 +1528,7 @@ ipcMain.on("desktop:close-window", (event) => {
 });
 
 app.whenReady().then(async () => {
+  await migrateLegacyUserData();
   await loadBrowserSites();
   try {
     registerGlobalShortcuts();

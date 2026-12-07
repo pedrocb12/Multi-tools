@@ -1,8 +1,8 @@
-# Meu Espaço
+# Mult-tools
 
-**Versão atual: 1.0.31**
+**Versão atual: 1.0.32**
 
-O **Meu Espaço** é um painel pessoal para Windows feito com Electron. Ele reúne pequenos recursos — como relógio, notas e tarefas — em uma janela principal. Também permite destacar recursos em janelas flutuantes e manter imagens, GIFs ou vídeos visíveis enquanto você usa outros programas.
+O **Mult-tools** é um painel pessoal para Windows feito com Electron. Ele reúne pequenos recursos — como relógio, notas e tarefas — em uma janela principal. Também permite destacar recursos em janelas flutuantes e manter imagens, GIFs ou vídeos visíveis enquanto você usa outros programas.
 
 Este guia explica como instalar e executar o projeto, como o código está organizado, o que cada parte faz e como desenvolver uma funcionalidade nova.
 
@@ -42,9 +42,10 @@ O aplicativo também pode abrir o painel em um navegador, mas essa versão não 
 | Dados de RPG | Rola dados de 4, 6, 8, 10, 12, 20 ou 100 lados, individualmente ou em grupos de até 20. |
 | Aparência | Permite escolher imagem de fundo, enquadramento, escurecimento, cor de destaque, tema claro/escuro e transparência dos widgets. |
 | Busca de funcionalidades | Filtra a lista da aba **Todas as funcionalidades** pelo nome e pela descrição, sem diferenciar acentos. |
-| Atalhos globais | Permite configurar uma combinação de teclado por funcionalidade para abri-la mesmo quando o Meu Espaço está em segundo plano. |
+| Atalhos globais | Permite configurar uma combinação de teclado por funcionalidade para abri-la mesmo quando o Mult-tools está em segundo plano. |
 | Painel e janelas | Controla as abas, a visibilidade dos recursos e suas janelas flutuantes; qualquer janela flutuante pode ser reduzida a uma bolinha clicável no canto da tela. Também configura o atalho para fechar as janelas. |
 | Navegador flutuante | Abre páginas HTTP/HTTPS em abas, pesquisa na web e oferece voltar, avançar e recarregar. Permite guardar sites padrão e atalhos globais por site. |
+| Personagem companheiro | Exibe um companheiro sem bloquear cliques, com até cinco estados PNG, falas ilimitadas, importação JSON, pontos de toque e imagens PNG de comidas ou itens favoritos. Reações podem ser ligadas às ferramentas, aos cumprimentos por horário e, com consentimento, a Steam, VS Code, bloco de notas e abas anônimas. |
 
 As janelas de imagens e GIFs usam a prioridade de tela do Electron para tentar permanecer sobre outras janelas. Alguns jogos em **tela cheia exclusiva** podem ignorar qualquer janela sobreposta; esse comportamento depende do jogo e do Windows.
 
@@ -69,7 +70,7 @@ Com as dependências instaladas, execute:
 npm run dist
 ```
 
-O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Meu Espaço Atualizador 1.0.31.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
+O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Mult-tools 1.0.32.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
 
 ## Como o projeto está organizado
 
@@ -119,6 +120,7 @@ Use esse contexto em vez de criar outra forma de persistência, notificações o
 ## Como os dados são guardados
 
 - O estado geral do aplicativo fica no `localStorage` do aplicativo, sob a chave `meu-espaco-v1`. O `renderer/app.js` lê o estado ao iniciar e oferece `context.saveState()` para persistir alterações.
+- Ao iniciar o Mult-tools, arquivos ausentes da pasta de dados antiga (`meu-espaco`/`Meu Espaço`) são mesclados na pasta nova do aplicativo. Isso preserva o estado do `localStorage`, notas, PDF recente, sites salvos e outras preferências quando o nome do aplicativo muda; arquivos que já existem na pasta nova não são sobrescritos.
 - As janelas do mesmo aplicativo notificam umas às outras quando o `localStorage` muda. Os módulos podem registrar uma função com `context.onStorage()` para atualizar a interface ao receber essas mudanças.
 - As notas também são mantidas no estado do aplicativo. Sem um arquivo de texto aberto, **Salvar** exporta a nota como HTML; ao editar um arquivo de texto ou código, **Salvar** grava as alterações no arquivo aberto e **Salvar como...** permite escolher outro caminho.
 - O último arquivo de texto ou DOCX aberto pelo bloco de notas tem seu caminho guardado na pasta de dados do Electron. Ao iniciar o app, ele é lido novamente do arquivo original. O texto aberto não é salvo automaticamente no app nem no arquivo; **Salvar** grava as alterações no computador, e ao fechar ou trocar de arquivo o app permite descartar alterações pendentes.
@@ -201,6 +203,14 @@ Filtra os cartões `.feature-row` na aba **Todas as funcionalidades** enquanto o
 Mostra em **Configurações** uma lista independente de atalhos para relógio, notas, tarefas, galeria, senhas, dados, leitor de PDF, comparador de códigos e navegador. O usuário clica no campo de um recurso, pressiona uma combinação com modificador (Ctrl, Alt, Shift ou Win) e salva. O módulo persiste as escolhas e pede ao processo principal para registrar cada uma. Ao acionar o atalho, o aplicativo abre a janela do recurso; o atalho do navegador abre os sites padrão.
 
 As combinações são globais do sistema, não apenas teclas de navegação internas. Elas podem falhar se outro programa já as estiver usando. O atalho para fechar as janelas flutuantes também participa das verificações de conflito.
+
+### Personagem companheiro — `renderer/features/character.js`
+
+O personagem usa o campo `character` do estado compartilhado. `sprites` aceita um PNG para cada estado (`feliz`, `neutro`, `triste`, `bravo` e `extra`), `phrases` mantém listas ilimitadas por estado, `eventPhrases` mantém listas por evento, `touchPoints` guarda os traços do pincel em coordenadas percentuais e falas de toque, e `foods` guarda referências dos PNGs favoritos como dados locais. A camada visual usa `pointer-events: none`, então não intercepta cliques no painel; apenas as áreas de toque configuradas recebem cliques intencionais.
+
+O balão pode ficar acima, abaixo, à esquerda ou à direita do personagem. Uma fala de minuto é disparada a cada 60 segundos, usando a lista do evento `minuto`, as falas do estado ou uma fala padrão. Abrir e fechar a janela do relógio também dispara os eventos `relogio_aberto` e `relogio_fechado`.
+
+O botão **Importar falas JSON** aceita listas por estado e, opcionalmente, `eventPhrases`, `events` ou `eventos`. O consentimento para detectar atividade externa é separado e explícito. Quando permitido, o processo principal consulta somente o nome e a linha de comando da janela em primeiro plano para reconhecer Steam, VS Code, bloco de notas e navegadores em modo anônimo; sem consentimento, nenhuma consulta é feita.
 
 ### Navegador — `renderer/features/browser.js`
 
