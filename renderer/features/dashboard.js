@@ -11,7 +11,7 @@
     var transparencyToggle = context.transparencyToggle;
     var defaultShortcut = "Control+Alt+W";
     var pendingShortcut = context.state.closeShortcut || defaultShortcut;
-    var widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser"];
+    var widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal"];
     var widgetNames = {
       clock: "relógio",
       note: "bloco de notas",
@@ -21,7 +21,8 @@
       dice: "dados de RPG",
       pdf: "leitor de PDF",
       compare: "comparador de códigos",
-      browser: "navegador"
+      browser: "navegador",
+      "background-removal": "removedor de fundo"
     };
     var selectedMainWidgets = Array.isArray(context.state.mainWidgets)
       ? widgetKinds.filter(function (kind) { return context.state.mainWidgets.indexOf(kind) !== -1; })

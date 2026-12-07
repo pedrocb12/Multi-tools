@@ -3,7 +3,7 @@
 
   window.MeuEspacoFeatures = window.MeuEspacoFeatures || {};
   window.MeuEspacoFeatures.shortcuts = function (context) {
-    var widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser"];
+    var widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal"];
     var widgetNames = {
       clock: "Relógio",
       note: "Bloco de notas",
@@ -13,7 +13,8 @@
       dice: "Dados de RPG",
       pdf: "Leitor de PDF",
       compare: "Comparar códigos",
-      browser: "Navegador"
+      browser: "Navegador",
+      "background-removal": "Remover fundo"
     };
     var list = document.getElementById("feature-shortcut-list");
     var status = document.getElementById("feature-shortcut-status");

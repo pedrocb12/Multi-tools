@@ -1,6 +1,6 @@
 {
   "name": "meu-espaco",
-  "version": "1.0.19",
+  "version": "1.0.31",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",
@@ -19,6 +19,7 @@
     "files": [
       "index.html",
       "browser.html",
+      "background-removal.cjs",
       "main.cjs",
       "preload.cjs",
       "renderer/**/*"
@@ -33,6 +34,7 @@
   },
   "dependencies": {
     "diff": "^9.0.0",
-    "mammoth": "^1.13.0"
+    "mammoth": "^1.13.0",
+    "sharp": "^0.35.6"
   }
 }

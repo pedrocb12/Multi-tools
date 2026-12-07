@@ -2,15 +2,25 @@ const { app, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, 
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { randomUUID } = require("node:crypto");
 const { diffLines } = require("diff");
 const mammoth = require("mammoth");
+const {
+  inspectImage,
+  sampleColor,
+  extractFrame,
+  removeBackground,
+  validateRemovalSettings,
+  validateManualEdits
+} = require("./background-removal.cjs");
 
 const windows = new Map();
 const browserSessions = new Map();
 const noteFilePaths = new WeakMap();
 const noteFileLineEndings = new WeakMap();
 const floatingBubbleRestoreBounds = new WeakMap();
-const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser"];
+const backgroundRemovalPreviews = new Map();
+const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal"];
 const noteTextExtensions = new Set([
   ".txt", ".md", ".markdown", ".csv", ".json", ".xml", ".yaml", ".yml",
   ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".css",
@@ -59,6 +69,7 @@ const windowOptions = {
   dice: { width: 360, height: 350, minWidth: 300, minHeight: 280, title: "Dados de RPG" },
   pdf: { width: 680, height: 520, minWidth: 420, minHeight: 320, title: "Leitor de PDF" },
   compare: { width: 760, height: 620, minWidth: 520, minHeight: 460, title: "Comparar códigos" },
+  "background-removal": { width: 920, height: 740, minWidth: 560, minHeight: 440, title: "Remover fundo" },
   image: { width: 380, height: 420, minWidth: 180, minHeight: 100, title: "Mídia flutuante" }
 };
 
@@ -105,6 +116,70 @@ function requireCodeCompareWindow(event) {
     throw new Error("Somente o comparador de códigos pode abrir arquivos.");
   }
   return source;
+}
+
+function requireBackgroundRemovalWindow(event) {
+  const source = BrowserWindow.fromWebContents(event.sender);
+  if (!source || (source !== mainWindow && source !== windows.get("widget:background-removal"))) {
+    throw new Error("Somente o removedor de fundo pode processar imagens.");
+  }
+  return source;
+}
+
+async function discardBackgroundRemovalPreview(windowId) {
+  const preview = backgroundRemovalPreviews.get(windowId);
+  if (!preview) return;
+  backgroundRemovalPreviews.delete(windowId);
+  await fs.rm(preview.directory, { recursive: true, force: true });
+}
+
+function requireBackgroundRemovalPreview(event, token) {
+  const source = requireBackgroundRemovalWindow(event);
+  const preview = backgroundRemovalPreviews.get(source.id);
+  if (typeof token !== "string" || !preview || preview.token !== token) {
+    throw new Error("A prévia não existe mais. Processe a imagem novamente.");
+  }
+  return { source, preview };
+}
+
+async function createBackgroundRemovalPreview(source, image, buffer) {
+  const root = path.join(app.getPath("temp"), "meu-espaco-background-removal");
+  await fs.mkdir(root, { recursive: true });
+  const directory = path.join(root, randomUUID());
+  await fs.mkdir(directory);
+  const extension = image.isGif ? ".gif" : ".png";
+  const previewPath = path.join(directory, "preview" + extension);
+  try {
+    await fs.writeFile(previewPath, buffer, { flag: "wx" });
+    await discardBackgroundRemovalPreview(source.id);
+    const preview = {
+      token: randomUUID(),
+      sourcePath: image.filePath,
+      sourceName: path.basename(image.filePath),
+      directory,
+      previewPath,
+      extension,
+      isGif: image.isGif,
+      pages: image.pages,
+      width: image.width,
+      height: image.height,
+      frames: null,
+      extractedFrames: new Map()
+    };
+    backgroundRemovalPreviews.set(source.id, preview);
+    return {
+      token: preview.token,
+      fileUrl: pathToFileURL(previewPath).href,
+      fileName: path.basename(previewPath),
+      isGif: preview.isGif,
+      pages: preview.pages,
+      width: preview.width,
+      height: preview.height
+    };
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function requireAppWindow(event) {
@@ -413,7 +488,12 @@ function createMainWindow() {
   window.loadFile(path.join(__dirname, "index.html"));
   window.once("ready-to-show", () => window.show());
   window.on("closed", () => {
-    if (mainWindow === window) mainWindow = null;
+    if (mainWindow === window) {
+      mainWindow = null;
+      discardBackgroundRemovalPreview(window.id).catch((error) => {
+        console.error("Could not remove temporary background-removal previews:", error);
+      });
+    }
   });
   return window;
 }
@@ -480,6 +560,11 @@ function createDetachedWindow(key, kind, query) {
   window.on("closed", () => {
     if (windows.get(key) === window) {
       windows.delete(key);
+      if (kind === "background-removal") {
+        discardBackgroundRemovalPreview(window.id).catch((error) => {
+          console.error("Could not remove temporary background-removal previews:", error);
+        });
+      }
       if (isMediaWindow) {
         const mediaId = Number(key.slice("media:".length));
         if (Number.isSafeInteger(mediaId) && mainWindow && !mainWindow.isDestroyed() &&
@@ -913,6 +998,133 @@ ipcMain.handle("desktop:choose-media-files", async (event) => {
   };
 });
 
+ipcMain.handle("desktop:choose-background-removal-file", async (event) => {
+  const source = requireBackgroundRemovalWindow(event);
+  const result = await dialog.showOpenDialog(source, {
+    title: "Escolher imagem ou GIF",
+    properties: ["openFile"],
+    filters: [{
+      name: "Imagens",
+      extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp"]
+    }]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+
+  const filePath = result.filePaths[0];
+  const image = await inspectImage(filePath);
+  return {
+    canceled: false,
+    filePath,
+    fileUrl: pathToFileURL(filePath).href,
+    fileName: path.basename(filePath),
+    width: image.width,
+    height: image.height,
+    pages: image.pages,
+    isGif: image.isGif
+  };
+});
+
+ipcMain.handle("desktop:sample-background-removal-color", async (event, filePath, x, y) => {
+  requireBackgroundRemovalWindow(event);
+  return sampleColor(filePath, x, y);
+});
+
+ipcMain.handle("desktop:preview-image-background", async (event, filePath, color, tolerance, editsByFrame) => {
+  const source = requireBackgroundRemovalWindow(event);
+  validateRemovalSettings(color, tolerance);
+  const image = await inspectImage(filePath);
+  validateManualEdits(editsByFrame, image.width, image.height, image.pages);
+  const processed = await removeBackground(image.filePath, color, tolerance, editsByFrame);
+  return createBackgroundRemovalPreview(source, image, processed.buffer);
+});
+
+ipcMain.handle("desktop:get-background-removal-frames", async (event, token) => {
+  const { preview } = requireBackgroundRemovalPreview(event, token);
+  if (!preview.frames) {
+    const frames = [];
+    for (let index = 0; index < preview.pages; index += 1) {
+      const thumbnailPath = path.join(preview.directory, "thumbnail-" + index + ".png");
+      const thumbnail = await extractFrame(preview.previewPath, index, true);
+      await fs.writeFile(thumbnailPath, thumbnail);
+      frames.push({
+        index,
+        fileUrl: pathToFileURL(thumbnailPath).href
+      });
+    }
+    preview.frames = frames;
+  }
+  return preview.frames;
+});
+
+ipcMain.handle("desktop:get-background-removal-frame", async (event, token, frameIndex) => {
+  const { preview } = requireBackgroundRemovalPreview(event, token);
+  if (!Number.isSafeInteger(frameIndex) || frameIndex < 0 || frameIndex >= preview.pages) {
+    throw new Error("O quadro selecionado não existe.");
+  }
+  let framePath = preview.extractedFrames.get(frameIndex);
+  if (!framePath) {
+    framePath = path.join(preview.directory, "frame-" + frameIndex + ".png");
+    const frame = await extractFrame(preview.previewPath, frameIndex);
+    await fs.writeFile(framePath, frame, { flag: "wx" });
+    preview.extractedFrames.set(frameIndex, framePath);
+  }
+  return pathToFileURL(framePath).href;
+});
+
+ipcMain.handle("desktop:save-background-removal-preview", async (event, token, suggestedPath) => {
+  const { source, preview } = requireBackgroundRemovalPreview(event, token);
+  if (suggestedPath !== undefined && suggestedPath !== null &&
+      (typeof suggestedPath !== "string" || !path.isAbsolute(suggestedPath) ||
+       path.extname(suggestedPath).toLowerCase() !== preview.extension)) {
+    throw new Error("O caminho sugerido para salvar a prévia é inválido.");
+  }
+  const defaultName = path.parse(preview.sourcePath).name + "_sem-fundo" + preview.extension;
+  const defaultPath = suggestedPath || path.join(path.dirname(preview.sourcePath), defaultName);
+  if (path.resolve(defaultPath).toLowerCase() === preview.sourcePath.toLowerCase()) {
+    throw new Error("Escolha outro nome para manter o arquivo original intacto.");
+  }
+  const saveResult = await dialog.showSaveDialog(source, {
+    title: "Salvar imagem sem fundo",
+    defaultPath,
+    filters: [{
+      name: preview.isGif ? "GIF animado transparente" : "Imagem PNG transparente",
+      extensions: [preview.extension.slice(1)]
+    }]
+  });
+  if (saveResult.canceled || !saveResult.filePath) return { canceled: true };
+  if (path.resolve(saveResult.filePath).toLowerCase() === preview.sourcePath.toLowerCase()) {
+    throw new Error("Escolha outro nome para manter o arquivo original intacto.");
+  }
+  if (path.extname(saveResult.filePath).toLowerCase() !== preview.extension) {
+    throw new Error("O resultado precisa ser salvo como " + preview.extension + ".");
+  }
+
+  const temporaryPath = path.join(
+    path.dirname(saveResult.filePath),
+    "." + path.basename(saveResult.filePath) + "." + randomUUID() + ".tmp"
+  );
+  try {
+    await fs.copyFile(preview.previewPath, temporaryPath);
+    await fs.rename(temporaryPath, saveResult.filePath);
+  } finally {
+    await fs.rm(temporaryPath, { force: true });
+  }
+
+  return {
+    canceled: false,
+    filePath: saveResult.filePath,
+    fileName: path.basename(saveResult.filePath)
+  };
+});
+
+ipcMain.handle("desktop:discard-background-removal-preview", async (event, token) => {
+  const source = requireBackgroundRemovalWindow(event);
+  const preview = backgroundRemovalPreviews.get(source.id);
+  if (!preview || preview.token !== token) return false;
+  await discardBackgroundRemovalPreview(source.id);
+  return true;
+});
+
 ipcMain.handle("desktop:save-note-file", async (event, html, saveAs) => {
   const source = requireNoteWindow(event);
   if (typeof html !== "string" || Buffer.byteLength(html, "utf8") > 2 * 1024 * 1024) {
@@ -1123,6 +1335,24 @@ ipcMain.handle("desktop:close-media-window", (event, mediaId) => {
   return true;
 });
 
+ipcMain.handle("desktop:move-media-window-by", (event, deltaX, deltaY) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const isMediaWindow = Array.from(windows.entries()).some(([key, candidate]) =>
+    key.startsWith("media:") && candidate === window
+  );
+  if (!isMediaWindow) throw new Error("Apenas janelas de mídia podem ser movidas.");
+  if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY) ||
+      Math.abs(deltaX) > 5000 || Math.abs(deltaY) > 5000) {
+    throw new Error("Deslocamento da janela de mídia inválido.");
+  }
+  const bounds = window.getBounds();
+  const workArea = screen.getDisplayMatching(bounds).workArea;
+  const x = Math.max(workArea.x, Math.min(bounds.x + Math.round(deltaX), workArea.x + workArea.width - bounds.width));
+  const y = Math.max(workArea.y, Math.min(bounds.y + Math.round(deltaY), workArea.y + workArea.height - bounds.height));
+  window.setPosition(x, y);
+  return true;
+});
+
 ipcMain.handle("desktop:resize-media-window", (event, naturalWidth, naturalHeight, isSticker) => {
   const window = BrowserWindow.fromWebContents(event.sender);
   const isMediaWindow = Array.from(windows.entries()).some(([key, candidate]) =>
@@ -1250,4 +1480,9 @@ app.on("window-all-closed", () => {
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
+  backgroundRemovalPreviews.forEach((preview) => {
+    fs.rm(preview.directory, { recursive: true, force: true }).catch((error) => {
+      console.error("Could not remove a temporary background-removal preview:", error);
+    });
+  });
 });

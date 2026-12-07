@@ -1,10 +1,12 @@
 # Meu Espaço
 
-**Versão atual: 1.0.19**
+**Versão atual: 1.0.31**
 
 O **Meu Espaço** é um painel pessoal para Windows feito com Electron. Ele reúne pequenos recursos — como relógio, notas e tarefas — em uma janela principal. Também permite destacar recursos em janelas flutuantes e manter imagens, GIFs ou vídeos visíveis enquanto você usa outros programas.
 
 Este guia explica como instalar e executar o projeto, como o código está organizado, o que cada parte faz e como desenvolver uma funcionalidade nova.
+
+Para orientações específicas a assistentes de IA que forem executar ou editar o projeto, consulte [AGENTS.md](./AGENTS.md).
 
 ## Índice
 
@@ -33,8 +35,9 @@ O aplicativo também pode abrir o painel em um navegador, mas essa versão não 
 | Bloco de notas | Edita notas e arquivos de texto/código, visualiza DOCX e pode ser minimizado para uma bolinha flutuante. O último arquivo de texto ou Word aberto é lembrado. |
 | Leitor de PDF | Abre PDFs em uma tela própria, pode ser destacado em uma janela flutuante e lembra o último arquivo para reabri-lo. |
 | Comparar códigos | Compara textos colados/digitados ou pares de dois ou três arquivos de texto/código em uma tela própria, sem alterar os originais. |
+| Remover fundo | Mostra a prévia antes de salvar e permite editar com pincéis cada quadro de um GIF animado, preservando a animação. |
 | Tarefas | Permite adicionar tarefas, marcá-las como concluídas e removê-las. |
-| Galeria | Abre imagens, GIFs e vídeos escolhidos no computador. Os caminhos ficam guardados; a galeria e as janelas de mídia que estavam abertas são restauradas na próxima execução. |
+| Galeria | Abre imagens, GIFs e vídeos escolhidos no computador. GIFs abertos mostram somente a animação com fundo transparente; clique com o botão direito para abrir as opções de diminuir, restaurar o tamanho e fechar. Arraste para mover. |
 | Gerador de senhas | Cria senhas de 8 a 128 caracteres, com opções de maiúsculas, minúsculas, números e símbolos. |
 | Dados de RPG | Rola dados de 4, 6, 8, 10, 12, 20 ou 100 lados, individualmente ou em grupos de até 20. |
 | Aparência | Permite escolher imagem de fundo, enquadramento, escurecimento, cor de destaque, tema claro/escuro e transparência dos widgets. |
@@ -66,7 +69,7 @@ Com as dependências instaladas, execute:
 npm run dist
 ```
 
-O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Meu Espaço Atualizador 1.0.19.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
+O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Meu Espaço Atualizador 1.0.31.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
 
 ## Como o projeto está organizado
 
@@ -74,12 +77,14 @@ O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com
 Multi-tools/
 ├── index.html                 # Interface principal, estrutura dos widgets e estilos
 ├── browser.html               # Interface da janela do navegador flutuante
+├── background-removal.cjs     # Processamento local de imagens e quadros de GIF
 ├── main.cjs                   # Processo principal do Electron e janelas do aplicativo
 ├── preload.cjs                # Ponte segura entre a interface e o Electron
 ├── renderer/
 │   ├── app.js                 # Inicialização, estado compartilhado e integração dos módulos
 │   └── features/
 │       ├── appearance.js      # Tema, fundo, cor de destaque e transparência
+│       ├── background-removal.js # Interface para remover fundo de imagens e GIFs
 │       ├── browser.js         # Controles da janela de navegação
 │       ├── clock.js           # Relógio, data e fuso horário
 │       ├── code-compare.js    # Comparador independente de dois ou três códigos
@@ -155,13 +160,17 @@ O leitor de PDF é uma funcionalidade própria, disponível em **Todas as funcio
 
 O comparador é uma funcionalidade independente na lista **Todas as funcionalidades** e pode ser ativado na aba principal ou destacado em sua própria janela. Compare textos digitados/colados ou selecione dois ou três arquivos de texto/código; cada conteúdo tem limite de 5 MB. Com três entradas, o seletor escolhe qual par comparar; cada comparação mostra duas colunas alinhadas e destaca linhas removidas e adicionadas. Os textos não são salvos e os arquivos não são editados.
 
+### Remover fundo — `renderer/features/background-removal.js`
+
+Escolha uma imagem PNG, JPG, GIF, WebP ou BMP. Clique na prévia para capturar a cor do fundo, ajuste a tolerância e gere uma prévia local. Nada é salvo até clicar em **Salvar imagem**. Em **Editar imagem** ou **Editar quadro a quadro**, a galeria mostra todos os quadros; selecione um para apagar sobras ou restaurar áreas do original somente naquele quadro. Depois de pintar, clique em **Ver prévia editada** para aplicar os ajustes e conferir a imagem/GIF real; salvar fica desativado enquanto houver edições ainda não aplicadas. Use **×** para retirar a imagem da tela sem apagar o arquivo original. É possível ajustar o tamanho do pincel, desfazer a última pincelada ou limpar as edições do quadro selecionado. O original nunca é sobrescrito; imagens estáticas são salvas como PNG transparente e GIFs permanecem animados, com a transparência limitada pelo formato GIF. O processamento usa Sharp e recusa imagens/animações acima de 80 milhões de pixels combinados para evitar consumo excessivo de memória.
+
 ### Tarefas — `renderer/features/tasks.js`
 
 Guarda uma lista no campo `tasks`. Cada item tem texto e um indicador `done`. Ao marcar ou remover um item, o módulo persiste a lista e redesenha `task-list`. Também atualiza a lista quando recebe alterações feitas em outra janela.
 
 ### Galeria — `renderer/features/media.js`
 
-No aplicativo Electron, chama `desktop.chooseMediaFiles()` para abrir o seletor nativo e armazena referências aos arquivos selecionados. A galeria não copia os arquivos de mídia para o aplicativo. Pode manter uma mídia aberta como adesivo; a posição desses adesivos é guardada em `looseMedia`.
+No aplicativo Electron, chama `desktop.chooseMediaFiles()` para abrir o seletor nativo e armazena referências aos arquivos selecionados. A galeria não copia os arquivos de mídia para o aplicativo. Pode manter uma mídia aberta como adesivo; a posição desses adesivos é guardada em `looseMedia`. Janelas de GIF mostram apenas a animação: arraste o GIF para mover a janela, dê duplo clique para minimizá-la na bolinha redonda e use `Esc` para fechá-la.
 
 No modo de navegador, os arquivos ficam em memória durante a sessão. O módulo também mantém compatibilidade para ler ou remover itens importados por versões antigas que usavam IndexedDB.
 

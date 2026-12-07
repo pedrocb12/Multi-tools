@@ -346,6 +346,94 @@
       } else {
         preview.alt = file.name;
       }
+      if (file.type === "image/gif") {
+        detachedMediaView.classList.add("gif-media-view");
+
+        var gifMenu = document.createElement("div");
+        gifMenu.className = "gif-context-menu";
+        gifMenu.hidden = true;
+        var gifResizeButton = document.createElement("button");
+        gifResizeButton.type = "button";
+        gifResizeButton.textContent = "Diminuir";
+        var gifCloseButton = document.createElement("button");
+        gifCloseButton.type = "button";
+        gifCloseButton.textContent = "Fechar";
+        gifMenu.append(gifResizeButton, gifCloseButton);
+        detachedMediaView.appendChild(gifMenu);
+        gifResizeButton.addEventListener("click", function () {
+          detachedMediaView.classList.toggle("gif-compact-frame");
+          gifResizeButton.textContent = detachedMediaView.classList.contains("gif-compact-frame") ? "Restaurar fundo" : "Diminuir";
+          gifMenu.hidden = true;
+        });
+        gifCloseButton.addEventListener("click", function () { desktop.closeWindow(); });
+        detachedMediaView.addEventListener("contextmenu", function (event) {
+          event.preventDefault();
+          gifMenu.hidden = false;
+          var rect = detachedMediaView.getBoundingClientRect();
+          gifMenu.style.left = Math.max(4, Math.min(event.clientX, rect.width - 150)) + "px";
+          gifMenu.style.top = Math.max(4, Math.min(event.clientY, rect.height - 100)) + "px";
+        });
+        document.addEventListener("pointerdown", function (event) {
+          if (!gifMenu.contains(event.target)) gifMenu.hidden = true;
+        });
+        preview.draggable = false;
+        preview.tabIndex = 0;
+        preview.setAttribute("role", "button");
+        preview.setAttribute("aria-label", file.name);
+
+        var drag = null;
+        var queuedDeltaX = 0;
+        var queuedDeltaY = 0;
+        var moveScheduled = false;
+        function sendWindowMove() {
+          moveScheduled = false;
+          var deltaX = queuedDeltaX;
+          var deltaY = queuedDeltaY;
+          queuedDeltaX = 0;
+          queuedDeltaY = 0;
+          if (!deltaX && !deltaY) return;
+          desktop.moveMediaWindowBy(deltaX, deltaY).catch(function (error) {
+            console.error("Não foi possível mover a janela do GIF:", error);
+          });
+        }
+
+        preview.addEventListener("pointerdown", function (event) {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          drag = {
+            pointerId: event.pointerId,
+            startX: event.screenX,
+            startY: event.screenY,
+            lastX: event.screenX,
+            lastY: event.screenY,
+            moved: false
+          };
+          preview.setPointerCapture(event.pointerId);
+        });
+        preview.addEventListener("pointermove", function (event) {
+          if (!drag || event.pointerId !== drag.pointerId) return;
+          var deltaX = event.screenX - drag.lastX;
+          var deltaY = event.screenY - drag.lastY;
+          drag.lastX = event.screenX;
+          drag.lastY = event.screenY;
+          if (!drag.moved && Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY) < 3) return;
+          drag.moved = true;
+          queuedDeltaX += deltaX;
+          queuedDeltaY += deltaY;
+          if (!moveScheduled) {
+            moveScheduled = true;
+            window.requestAnimationFrame(sendWindowMove);
+          }
+        });
+        function finishGifDrag(event) {
+          if (drag && event.pointerId === drag.pointerId) drag = null;
+        }
+        preview.addEventListener("pointerup", finishGifDrag);
+        preview.addEventListener("pointercancel", finishGifDrag);
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape") desktop.closeWindow();
+        });
+      }
       preview.addEventListener(preview.tagName === "VIDEO" ? "loadedmetadata" : "load", function () {
         var naturalWidth = preview.naturalWidth || preview.videoWidth;
         var naturalHeight = preview.naturalHeight || preview.videoHeight;

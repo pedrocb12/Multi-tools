@@ -15,6 +15,10 @@
   var query = new URLSearchParams(window.location.search);
   var detachedWidget = query.get("widget");
   var detachedMediaId = query.get("media");
+  if (detachedMediaId && noteMiniBubble) {
+    noteMiniBubble.remove();
+    noteMiniBubble = null;
+  }
   var isControlPanel = !detachedWidget && !detachedMediaId;
   var detachedMediaBody = null;
   var detachedMediaView = null;
@@ -127,6 +131,7 @@
       pdf: ["▣", "Leitor de PDF"],
       compare: ["<>", "Comparar códigos"],
       browser: ["◎", "Navegador"],
+      "background-removal": ["✂", "Remover fundo"],
       image: ["▧", "Mídia"]
     };
     var bubbleKind = detachedMediaId ? "image" : detachedWidget;
@@ -135,6 +140,11 @@
     noteMiniBubble.setAttribute("aria-label", "Reabrir " + bubbleDetails[1].toLowerCase());
     noteMiniBubble.title = "Reabrir " + bubbleDetails[1].toLowerCase();
     desktop.onFloatingBubbleState(function (visible) {
+      if (detachedMediaId) {
+        document.body.classList.remove("floating-bubble-mode");
+        noteMiniBubble.hidden = true;
+        return;
+      }
       document.body.classList.toggle("floating-bubble-mode", visible);
       noteMiniBubble.hidden = !visible;
     });
@@ -261,6 +271,7 @@
   features.media(context);
   features.pdf(context);
   features.codeCompare(context);
+  features.backgroundRemoval(context);
   features.featureSearch(context);
   features.shortcuts(context);
 

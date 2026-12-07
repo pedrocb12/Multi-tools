@@ -372,6 +372,55 @@
     .pdf-frame { display: block; width: 100%; height: min(68vh, 680px); min-height: 320px; border: 1px solid var(--line); border-radius: 9px; background: white; }
     body.detached-page .pdf-frame { height: calc(100vh - 135px); max-height: calc(100vh - 110px); }
     .pdf-widget-content { display: grid; gap: 10px; }
+    .background-removal-content { display: grid; gap: 11px; }
+    .background-removal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .background-removal-status { min-height: 16px; margin: 0; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+    .background-removal-status.error { color: #ff8c8c; }
+    .background-removal-settings { display: grid; grid-template-columns: minmax(100px, auto) minmax(140px, 1fr); align-items: center; gap: 10px; }
+    .background-removal-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+    .background-removal-control input[type="color"] { width: 38px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: transparent; cursor: pointer; }
+    .background-removal-control input[type="range"] { flex: 1; min-width: 70px; accent-color: var(--accent); }
+    .background-removal-control select { min-width: 130px; padding: 6px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: var(--panel); font: inherit; }
+    .background-removal-editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .background-removal-editor-tools[hidden], .background-removal-editor-panel[hidden], .background-removal-preview[hidden] { display: none !important; }
+    .background-removal-editor-stage { position: relative; width: max-content; max-width: 100%; margin: 0 auto; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; }
+    .background-removal-source-name, .background-removal-result-name { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .background-removal-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .background-removal-preview figure { min-width: 0; margin: 0; }
+    .background-removal-preview figcaption { overflow: hidden; margin-bottom: 5px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+    .background-removal-image {
+      display: block;
+      max-width: 100%;
+      max-height: min(34vh, 300px);
+      margin: 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background-color: #e8e8e8;
+      background-image: linear-gradient(45deg,#c8c8c8 25%,transparent 25%),linear-gradient(-45deg,#c8c8c8 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#c8c8c8 75%),linear-gradient(-45deg,transparent 75%,#c8c8c8 75%);
+      background-size: 16px 16px;
+      background-position: 0 0,0 8px,8px -8px,-8px 0;
+    }
+    .background-removal-image[hidden] { display: none !important; }
+    .background-removal-source { cursor: crosshair; }
+    .background-removal-source:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .background-removal-result { display: block; max-width: 100%; max-height: min(34vh, 300px); }
+    .background-removal-editor-panel { display: grid; gap: 9px; }
+    .background-removal-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .background-removal-frame-gallery { display: flex; gap: 7px; max-width: 100%; overflow-x: auto; padding: 3px 2px 8px; }
+    .background-removal-frame-button { display: grid; flex: 0 0 92px; gap: 4px; justify-items: center; padding: 5px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--panel); cursor: pointer; font: inherit; font-size: 10px; }
+    .background-removal-frame-button.selected { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
+    .background-removal-frame-button img { width: 80px; height: 58px; object-fit: contain; background-color: #e8e8e8; background-image: linear-gradient(45deg,#c8c8c8 25%,transparent 25%),linear-gradient(-45deg,#c8c8c8 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#c8c8c8 75%),linear-gradient(-45deg,transparent 75%,#c8c8c8 75%); background-size: 12px 12px; }
+    .background-removal-frame-name { margin: 0; color: var(--muted); font-size: 10px; }
+    .background-removal-frame-image { display: block; max-width: 100%; max-height: min(48vh, 500px); object-fit: contain; }
+    .background-removal-editor {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .background-removal-editor[hidden] { display: none !important; }
     .code-compare-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .code-compare-status { margin: 0; color: var(--muted); font-size: 11px; }
     .code-compare-inputs { display: grid; gap: 8px; }
@@ -961,6 +1010,44 @@
     .sticker-media-view .window-resize-handle { -webkit-app-region: no-drag; }
     .sticker-media-view:hover .window-resize-handle,
     .sticker-media-view:hover .window-resize-handle::after { opacity: 1; }
+    body.detached-page .detached-media-view.sticker-media-view.gif-media-view { -webkit-app-region: no-drag; }
+    .gif-media-view .detached-media-header,
+    .gif-media-view .window-resize-handle { display: none !important; }
+    .gif-context-menu {
+      position: absolute;
+      z-index: 5;
+      display: grid;
+      min-width: 140px;
+      padding: 5px;
+      gap: 3px;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 9px;
+      background: #202633;
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    }
+    .gif-context-menu[hidden] { display: none; }
+    .gif-context-menu button {
+      padding: 7px 10px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+    }
+    .gif-context-menu button:hover { background: rgba(255,255,255,.12); }
+    body.detached-page .detached-media-view.gif-media-view {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .gif-media-view .detached-media-body,
+    .gif-media-view .detached-media-body img { -webkit-app-region: no-drag; }
+    .gif-media-view .detached-media-body img { cursor: grab; -webkit-user-drag: none; user-select: none; }
+    .gif-media-view .detached-media-body img:active { cursor: grabbing; }
 
     .light {
       color-scheme: light;
@@ -1124,6 +1211,14 @@
             </div>
             <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="media"><span>Mostrar na aba principal</span></label>
             <button class="widget-popout-toggle" data-widget="media" type="button" aria-label="Destacar a galeria">Destacar</button>
+          </article>
+          <article class="feature-row">
+            <div>
+              <div class="feature-row-name"><span class="widget-icon" aria-hidden="true">✂</span> Remover fundo</div>
+              <p class="feature-row-description">Remove uma cor, mostra a prévia antes de salvar e permite editar cada quadro do GIF.</p>
+            </div>
+            <label class="feature-row-toggle"><input class="main-widget-toggle" type="checkbox" value="background-removal"><span>Mostrar na aba principal</span></label>
+            <button class="widget-popout-toggle" data-widget="background-removal" type="button" aria-label="Destacar o removedor de fundo">Destacar</button>
           </article>
           <article class="feature-row">
             <div>
@@ -1378,6 +1473,74 @@
           <p class="browser-widget-description">Abra páginas em uma janela própria, separada do painel.</p>
         </div>
       </article>
+      <article class="widget" id="background-removal-widget">
+        <header class="widget-header">
+          <div class="widget-title"><span class="widget-icon" aria-hidden="true">✂</span> Remover fundo</div>
+          <div class="widget-header-actions">
+            <span class="drag-label">fixo no painel</span>
+            <button class="widget-popout-toggle" data-widget="background-removal" type="button" aria-label="Destacar o removedor de fundo" aria-pressed="false">Destacar</button>
+          </div>
+        </header>
+        <div class="widget-content background-removal-content">
+          <div class="background-removal-actions">
+            <button class="button" id="background-removal-open" type="button">Escolher imagem ou GIF</button>
+            <button class="button icon" id="background-removal-remove-image" type="button"
+              aria-label="Retirar imagem da tela" title="Retirar imagem da tela" hidden>×</button>
+            <button class="button primary" id="background-removal-process" type="button" disabled>Pré-visualizar remoção</button>
+            <button class="button" id="background-removal-save" type="button" disabled>Salvar imagem</button>
+          </div>
+          <div class="background-removal-settings">
+            <label class="background-removal-control" for="background-removal-color">
+              Cor de fundo <input id="background-removal-color" type="color" value="#ffffff">
+            </label>
+            <label class="background-removal-control" for="background-removal-tolerance">
+              Tolerância <input id="background-removal-tolerance" type="range" min="0" max="255" value="32">
+              <output id="background-removal-tolerance-value">32</output>
+            </label>
+          </div>
+          <p class="background-removal-status" id="background-removal-status" role="status" aria-live="polite">
+            Clique na imagem para capturar a cor do fundo. A prévia aparece antes de qualquer salvamento.
+          </p>
+          <div class="background-removal-preview" id="background-removal-preview">
+            <figure>
+              <figcaption class="background-removal-source-name" id="background-removal-source-name">Original</figcaption>
+              <img class="background-removal-image background-removal-source" id="background-removal-source"
+                alt="Imagem original; clique para selecionar uma cor do fundo" role="button" tabindex="0" hidden>
+            </figure>
+            <figure>
+              <figcaption class="background-removal-result-name" id="background-removal-result-name">Resultado</figcaption>
+              <img class="background-removal-image background-removal-result" id="background-removal-result" alt="Prévia do resultado transparente" hidden>
+              <button class="button" id="background-removal-edit" type="button" hidden>Editar imagem</button>
+            </figure>
+          </div>
+          <section class="background-removal-editor-panel" id="background-removal-editor-panel" hidden aria-label="Editor de quadros">
+            <div class="background-removal-editor-heading">
+              <p class="background-removal-frame-name" id="background-removal-frame-name">Escolha um quadro para editar</p>
+              <button class="button" id="background-removal-back" type="button">Voltar à prévia</button>
+            </div>
+            <div class="background-removal-editor-tools" id="background-removal-editor-tools">
+              <label class="background-removal-control" for="background-removal-brush-mode">Pincel
+                <select id="background-removal-brush-mode">
+                  <option value="erase">Apagar</option>
+                  <option value="restore">Restaurar do original</option>
+                </select>
+              </label>
+              <label class="background-removal-control" for="background-removal-brush-size">Tamanho
+                <input id="background-removal-brush-size" type="range" min="2" max="160" value="36">
+              </label>
+              <button class="button" id="background-removal-undo" type="button" disabled>Desfazer neste quadro</button>
+              <button class="button" id="background-removal-clear-frame" type="button" disabled>Limpar este quadro</button>
+            </div>
+            <div class="background-removal-frame-gallery" id="background-removal-frame-gallery"
+              role="list" aria-label="Todos os quadros do GIF"></div>
+            <div class="background-removal-editor-stage" id="background-removal-editor-stage">
+              <img class="background-removal-frame-image" id="background-removal-frame-image" alt="Quadro selecionado para edição">
+              <canvas class="background-removal-editor" id="background-removal-editor"
+                aria-label="Pinte neste quadro para apagar ou restaurar áreas do original"></canvas>
+            </div>
+          </section>
+        </div>
+      </article>
         </div>
       </section>
     </section>
@@ -1443,6 +1606,7 @@
   <script src="renderer/features/notes.js"></script>
   <script src="renderer/features/pdf.js"></script>
   <script src="renderer/features/code-compare.js"></script>
+  <script src="renderer/features/background-removal.js"></script>
   <script src="renderer/features/tasks.js"></script>
   <script src="renderer/features/password.js"></script>
   <script src="renderer/features/dice.js"></script>
