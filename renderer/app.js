@@ -252,6 +252,7 @@
   context.transparencyToggle = appearance.transparencyToggle;
   features.character(context);
   features.dashboard(context);
+  features.memory(context);
   features.media(context);
   features.pdf(context);
   features.codeCompare(context);

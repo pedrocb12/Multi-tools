@@ -1,6 +1,6 @@
 {
   "name": "mult-tools",
-  "version": "1.0.34",
+  "version": "1.0.37",
   "private": true,
   "description": "Painel pessoal flutuante para o dia a dia",
   "main": "main.cjs",
@@ -19,6 +19,8 @@
     "files": [
       "index.html",
       "browser.html",
+      "gif-overlay.html",
+      "gif-overlay.cjs",
       "background-removal.cjs",
       "main.cjs",
       "preload.cjs",

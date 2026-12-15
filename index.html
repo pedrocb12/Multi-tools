@@ -608,6 +608,20 @@
     }
     .media-item img, .media-item video { width: 100%; height: 100%; display: block; object-fit: cover; }
     .media-item video { object-fit: contain; }
+    .media-gif-placeholder {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      place-items: center;
+      font-weight: 700;
+    }
+    .memory-mixer { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
+    .memory-channel { display: grid; justify-items: center; align-content: start; gap: 8px; padding: 12px 8px; border: 1px solid currentColor; border-radius: 10px; text-align: center; }
+    .memory-channel h2 { font-size: .95rem; margin: 0; }
+    .memory-channel input[type="range"] { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 88px; margin: 0; }
+    .memory-channel input[type="number"] { width: 6em; }
+    .memory-channel[data-exceeded="true"] output { color: #db6415; font-weight: bold; }
     .media-name {
       position: absolute;
       right: 0;
@@ -1155,6 +1169,7 @@
     <nav class="dashboard-tabs" id="dashboard-tabs" role="tablist" aria-label="Abas do painel">
       <button class="dashboard-tab" id="main-tab" type="button" role="tab" aria-selected="true" aria-controls="main-panel">Aba principal</button>
       <button class="dashboard-tab" id="all-tab" type="button" role="tab" aria-selected="false" aria-controls="all-panel" tabindex="-1">Todas as funcionalidades</button>
+      <button class="dashboard-tab" id="memory-tab" type="button" role="tab" aria-selected="false" aria-controls="memory-panel" tabindex="-1" hidden>Memória RAM</button>
       <span class="dashboard-tabs-spacer"></span>
       <button class="button icon settings-trigger" id="settings-open" type="button" aria-label="Configurações" title="Configurações">⚙</button>
     </nav>
@@ -1554,6 +1569,15 @@
       </article>
         </div>
       </section>
+      <section class="tab-panel" id="memory-panel" role="tabpanel" aria-labelledby="memory-tab" hidden>
+        <div class="features-heading">
+          <h1>Memória RAM</h1>
+          <p>As metas sinalizam consumo alto e mantêm as ferramentas em execução. Use 0 para desativar um aviso.</p>
+          <p>O painel e os processos compartilhados incluem recursos cuja RAM é medida em conjunto.</p>
+        </div>
+        <p id="memory-feedback" role="status" hidden></p>
+        <div id="memory-mixer" class="memory-mixer"></div>
+      </section>
     </section>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1623,6 +1647,7 @@
   <script src="renderer/features/dice.js"></script>
   <script src="renderer/features/appearance.js"></script>
   <script src="renderer/features/dashboard.js"></script>
+  <script src="renderer/features/memory.js"></script>
   <script src="renderer/features/media.js"></script>
   <script src="renderer/features/feature-search.js"></script>
   <script src="renderer/features/shortcuts.js"></script>

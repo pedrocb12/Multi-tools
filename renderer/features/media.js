@@ -20,7 +20,38 @@
     var mediaPopoutUrls = [];
     var mediaDb;
     var mediaUrls = [];
+    var gifPreview;
     context.state.looseMedia = Array.isArray(context.state.looseMedia) ? context.state.looseMedia : [];
+
+    if (detachedMediaId) {
+      var id = Number(detachedMediaId);
+      var file = Number.isSafeInteger(id) && id > 0
+        ? context.state.mediaFiles.find(function (entry) { return entry.id === id; })
+        : null;
+      if (file || !Number.isSafeInteger(id) || id < 1) {
+        renderDetachedMedia(file);
+      } else {
+        openMediaDb().then(function () {
+          return mediaDb ? mediaTransaction("readonly", function (store) { return store.get(id); }) : null;
+        }).then(renderDetachedMedia).catch(function (error) {
+          detachedMediaBody.textContent = error.message;
+        });
+      }
+      return;
+    }
+
+    function closeGifPreview() {
+      if (!gifPreview) return;
+      gifPreview.image.removeAttribute("src");
+      if (gifPreview.objectUrl) URL.revokeObjectURL(gifPreview.objectUrl);
+      gifPreview.button.textContent = "Ver GIF";
+      gifPreview.button.setAttribute("aria-pressed", "false");
+      gifPreview = null;
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) closeGifPreview();
+    });
 
     function openMediaDb() {
       return new Promise(function (resolve, reject) {
@@ -65,6 +96,7 @@
     }
 
     function renderMedia(files) {
+      closeGifPreview();
       mediaUrls.forEach(function (url) { URL.revokeObjectURL(url); });
       mediaUrls = [];
       mediaGrid.replaceChildren();
@@ -84,20 +116,52 @@
           event.dataTransfer.setData("application/x-meu-espaco-media-id", String(file.id));
           event.dataTransfer.effectAllowed = "copy";
         });
-        var url = file.fileUrl;
-        if (!url && file.blob) {
-          url = URL.createObjectURL(file.blob);
-          mediaUrls.push(url);
-        }
-        var preview = document.createElement(file.type.indexOf("video/") === 0 ? "video" : "img");
-        if (preview.tagName === "VIDEO") {
-          preview.controls = true;
-          preview.preload = "metadata";
+        var preview;
+        if (desktop && file.type === "image/gif") {
+          preview = document.createElement("button");
+          preview.type = "button";
+          preview.className = "button media-gif-placeholder";
+          preview.textContent = "Ver GIF";
+          preview.setAttribute("aria-label", "Prévia de " + file.name);
+          preview.setAttribute("aria-pressed", "false");
+          preview.addEventListener("click", function () {
+            if (gifPreview && gifPreview.button === preview) {
+              closeGifPreview();
+              return;
+            }
+            try {
+              closeGifPreview();
+              var image = document.createElement("img");
+              image.alt = file.name;
+              var objectUrl = !file.fileUrl && file.blob ? URL.createObjectURL(file.blob) : null;
+              gifPreview = { button: preview, image: image, objectUrl: objectUrl };
+              image.addEventListener("error", function () {
+                if (gifPreview && gifPreview.image === image) closeGifPreview();
+                context.showToast("Não foi possível carregar o GIF.");
+              }, { once: true });
+              preview.replaceChildren(image);
+              preview.setAttribute("aria-pressed", "true");
+              image.src = file.fileUrl || objectUrl;
+            } catch (error) {
+              context.showToast(error.message);
+            }
+          });
         } else {
-          preview.alt = file.name;
-          preview.loading = "lazy";
+          var url = file.fileUrl;
+          if (!url && file.blob) {
+            url = URL.createObjectURL(file.blob);
+            mediaUrls.push(url);
+          }
+          preview = document.createElement(file.type.indexOf("video/") === 0 ? "video" : "img");
+          if (preview.tagName === "VIDEO") {
+            preview.controls = true;
+            preview.preload = "metadata";
+          } else {
+            preview.alt = file.name;
+            preview.loading = "lazy";
+          }
+          preview.src = url;
         }
-        preview.src = url;
         var name = document.createElement("div");
         name.className = "media-name";
         name.textContent = file.name;
@@ -255,7 +319,8 @@
           context.saveState();
         }
         openedDesktopPopouts.add(file.id);
-        desktop.openMediaWindow(file.id).catch(function () {
+        desktop.openMediaWindow(file.id, file.type === "image/gif").catch(function () {
+          openedDesktopPopouts.delete(file.id);
           context.showToast("Não foi possível abrir esta mídia em uma janela própria.");
         });
         return;
@@ -317,8 +382,9 @@
       }
       validIds.forEach(function (id) {
         if (openedDesktopPopouts.has(id)) return;
+        var file = files.find(function (entry) { return entry.id === id; });
         openedDesktopPopouts.add(id);
-        desktop.openMediaWindow(id).catch(function (error) {
+        desktop.openMediaWindow(id, file.type === "image/gif").catch(function (error) {
           openedDesktopPopouts.delete(id);
           context.showToast("Não foi possível reabrir uma mídia salva: " + error.message);
         });
@@ -509,7 +575,7 @@
       context.state.looseMedia = Array.isArray(context.state.looseMedia) ? context.state.looseMedia : [];
       getMediaFiles().then(function (files) {
         mediaFiles = files;
-        if (!detachedMediaId) renderMedia(files);
+        renderMedia(files);
         if (!desktop) renderMediaPopouts(files);
       }).catch(function (error) {
         context.showToast("Não foi possível atualizar a galeria: " + error.message);
@@ -592,21 +658,7 @@
       mediaDb = null;
       console.error("Could not open the legacy media database:", error);
       context.showToast("Não foi possível ler mídias antigas: " + error.message);
-    }).then(function () {
-      if (!detachedMediaId) return loadMedia();
-      var id = Number(detachedMediaId);
-      if (!Number.isSafeInteger(id) || id < 1) {
-        renderDetachedMedia(null);
-        return;
-      }
-      return getMediaFiles().then(function (files) {
-        renderDetachedMedia(files.find(function (file) { return file.id === id; }));
-      });
-    }).catch(function (error) {
-      if (detachedMediaId) {
-        detachedMediaBody.textContent = error.message;
-        return;
-      }
+    }).then(loadMedia).catch(function (error) {
       mediaGrid.innerHTML = "";
       var message = document.createElement("div");
       message.className = "media-empty";

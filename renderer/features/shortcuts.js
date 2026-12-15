@@ -8,7 +8,7 @@
       clock: "Relógio",
       note: "Bloco de notas",
       tasks: "Para hoje",
-      media: "Minha galeria",
+      media: "Mostrar ou ocultar GIFs flutuantes",
       password: "Gerador de senhas",
       dice: "Dados de RPG",
       pdf: "Leitor de PDF",

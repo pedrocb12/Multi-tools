@@ -47,16 +47,25 @@
       });
     }
 
+    var tabs = [
+      { page: "main", button: context.mainTab, panel: context.mainPanel },
+      { page: "all", button: context.allTab, panel: context.allPanel }
+    ];
+    if (context.desktop && context.isControlPanel) {
+      var memoryTab = document.getElementById("memory-tab");
+      memoryTab.hidden = false;
+      tabs.push({ page: "memory", button: memoryTab, panel: document.getElementById("memory-panel") });
+    }
+
     function renderFeatureLayout(page) {
       activePage = page;
-      var showingMain = page === "main";
-      context.mainTab.setAttribute("aria-selected", String(showingMain));
-      context.mainTab.tabIndex = showingMain ? 0 : -1;
-      context.allTab.setAttribute("aria-selected", String(!showingMain));
-      context.allTab.tabIndex = showingMain ? -1 : 0;
+      tabs.forEach(function (tab) {
+        var selected = tab.page === page;
+        tab.button.setAttribute("aria-selected", String(selected));
+        tab.button.tabIndex = selected ? 0 : -1;
+        tab.panel.hidden = !selected;
+      });
       if (context.isControlPanel) renderMainWidgets();
-      context.mainPanel.hidden = !showingMain;
-      context.allPanel.hidden = showingMain;
       syncWidgetVisibilityControls();
     }
 
@@ -106,21 +115,16 @@
     }
 
     showPendingShortcut();
-    context.mainTab.addEventListener("click", function () { renderFeatureLayout("main"); });
-    context.allTab.addEventListener("click", function () { renderFeatureLayout("all"); });
-    context.mainTab.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowRight") {
+    tabs.forEach(function (tab, index) {
+      tab.button.addEventListener("click", function () { renderFeatureLayout(tab.page); });
+      tab.button.addEventListener("keydown", function (event) {
+        var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
         event.preventDefault();
-        context.allTab.focus();
-        renderFeatureLayout("all");
-      }
-    });
-    context.allTab.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        context.mainTab.focus();
-        renderFeatureLayout("main");
-      }
+        var target = tabs[(index + step + tabs.length) % tabs.length];
+        renderFeatureLayout(target.page);
+        target.button.focus();
+      });
     });
 
     Array.prototype.forEach.call(document.querySelectorAll(".main-widget-toggle"), function (toggle) {

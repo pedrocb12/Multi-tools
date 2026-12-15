@@ -5,18 +5,9 @@ const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
-const { diffLines } = require("diff");
-const mammoth = require("mammoth");
-const {
-  inspectImage,
-  sampleColor,
-  extractFrame,
-  removeBackground,
-  validateRemovalSettings,
-  validateManualEdits
-} = require("./background-removal.cjs");
-
+const createGifOverlay = require("./gif-overlay.cjs");
 const windows = new Map();
+let gifOverlay;
 const browserSessions = new Map();
 const noteFilePaths = new WeakMap();
 const noteFileLineEndings = new WeakMap();
@@ -375,15 +366,18 @@ function getGlobalShortcutDefinitions() {
   if (closeShortcut) {
     definitions.push({
       accelerator: closeShortcut,
-      action: () => Array.from(windows.values()).forEach((window) => {
-        if (!window.isDestroyed()) window.close();
-      })
+      action: () => {
+        gifOverlay.close();
+        Array.from(windows.values()).forEach((window) => {
+          if (!window.isDestroyed()) window.close();
+        });
+      }
     });
   }
   featureShortcutEntries.forEach((entry) => {
     definitions.push({
       accelerator: entry.accelerator,
-      action: () => openWidgetWindow(entry.kind)
+      action: () => entry.kind === "media" ? gifOverlay.toggle() : openWidgetWindow(entry.kind)
     });
   });
   browserSites.forEach((site) => {
@@ -573,9 +567,13 @@ function saveMediaBounds(key, window) {
   if (!initializedMediaWindows.has(window)) return;
   const bounds = floatingBubbleRestoreBounds.get(window)?.bounds ?? window.getBounds();
   const size = mediaMoveSizes.get(window);
+  persistMediaBounds(key, { ...bounds, ...size });
+}
+
+function persistMediaBounds(key, bounds) {
   const filePath = mediaBoundsPath(key);
   try {
-    writeFileSync(filePath + ".tmp", JSON.stringify({ ...bounds, ...size }), "utf8");
+    writeFileSync(filePath + ".tmp", JSON.stringify(bounds), "utf8");
     renameSync(filePath + ".tmp", filePath);
   } catch (error) {
     console.error("Could not save media window bounds:", error);
@@ -591,6 +589,47 @@ function setMediaBounds(window, bounds) {
   if (widthError || heightError) {
     window.setSize(bounds.width - widthError, bounds.height - heightError);
   }
+}
+
+function openMediaWindow(id, isGif) {
+  if (isGif) return gifOverlay.open(id);
+  createDetachedWindow(`media:${id}`, "image", { media: String(id) });
+  return true;
+}
+
+function notifyMediaClosed(id) {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send("desktop:media-window-closed", id);
+  }
+}
+
+function readMemoryStatus() {
+  const owners = new Map();
+  function track(contents, group) {
+    if (!contents || contents.isDestroyed()) return;
+    const pid = contents.getOSProcessId();
+    if (!pid) return;
+    if (!owners.has(pid)) owners.set(pid, new Set());
+    owners.get(pid).add(group);
+  }
+  track(mainWindow?.webContents, "panel");
+  track(gifOverlay.getContents(), "gifs");
+  for (const [key, window] of windows) {
+    if (!window.isDestroyed()) track(window.webContents, key.startsWith("media:") ? "media" : key.replace(/^widget:/, ""));
+  }
+  for (const session of browserSessions.values()) {
+    for (const tab of session.tabs) track(tab.view.webContents, "browser");
+  }
+  const groups = {};
+  let total = 0;
+  for (const process of app.getAppMetrics()) {
+    const categories = owners.get(process.pid);
+    const group = categories?.size === 1 ? categories.values().next().value : "shared";
+    const usage = process.memory.workingSetSize / 1024;
+    groups[group] = (groups[group] ?? 0) + usage;
+    total += usage;
+  }
+  return { total, groups };
 }
 
 function createDetachedWindow(key, kind, query) {
@@ -675,10 +714,7 @@ function createDetachedWindow(key, kind, query) {
       }
       if (isMediaWindow) {
         const mediaId = Number(key.slice("media:".length));
-        if (Number.isSafeInteger(mediaId) && mainWindow && !mainWindow.isDestroyed() &&
-            !mainWindow.webContents.isDestroyed()) {
-          mainWindow.webContents.send("desktop:media-window-closed", mediaId);
-        }
+        if (Number.isSafeInteger(mediaId)) notifyMediaClosed(mediaId);
       } else {
         notifyWidgetStatus(kind, false);
       }
@@ -831,7 +867,7 @@ async function openNoteFilePath(filePath, source) {
     };
   }
   if (extension === ".docx") {
-    const { value } = await mammoth.convertToHtml({ path: filePath });
+    const { value } = await require("mammoth").convertToHtml({ path: filePath });
     return { canceled: false, kind: "docx", html: value, fileName };
   }
   throw new Error("Este arquivo não pode ser visualizado pelo bloco de notas.");
@@ -982,7 +1018,7 @@ function buildCodeComparisons(files) {
   const comparisons = [];
   for (let leftIndex = 0; leftIndex < files.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < files.length; rightIndex += 1) {
-      const changes = diffLines(files[leftIndex].content, files[rightIndex].content)
+      const changes = require("diff").diffLines(files[leftIndex].content, files[rightIndex].content)
         .map(({ value, added, removed }) => ({
           value,
           added: Boolean(added),
@@ -1119,7 +1155,7 @@ ipcMain.handle("desktop:choose-background-removal-file", async (event) => {
   if (result.canceled || !result.filePaths[0]) return { canceled: true };
 
   const filePath = result.filePaths[0];
-  const image = await inspectImage(filePath);
+  const image = await require("./background-removal.cjs").inspectImage(filePath);
   return {
     canceled: false,
     filePath,
@@ -1134,11 +1170,12 @@ ipcMain.handle("desktop:choose-background-removal-file", async (event) => {
 
 ipcMain.handle("desktop:sample-background-removal-color", async (event, filePath, x, y) => {
   requireBackgroundRemovalWindow(event);
-  return sampleColor(filePath, x, y);
+  return require("./background-removal.cjs").sampleColor(filePath, x, y);
 });
 
 ipcMain.handle("desktop:preview-image-background", async (event, filePath, color, tolerance, editsByFrame) => {
   const source = requireBackgroundRemovalWindow(event);
+  const { validateRemovalSettings, validateManualEdits, inspectImage, removeBackground } = require("./background-removal.cjs");
   validateRemovalSettings(color, tolerance);
   const image = await inspectImage(filePath);
   validateManualEdits(editsByFrame, image.width, image.height, image.pages);
@@ -1152,7 +1189,7 @@ ipcMain.handle("desktop:get-background-removal-frames", async (event, token) => 
     const frames = [];
     for (let index = 0; index < preview.pages; index += 1) {
       const thumbnailPath = path.join(preview.directory, "thumbnail-" + index + ".png");
-      const thumbnail = await extractFrame(preview.previewPath, index, true);
+      const thumbnail = await require("./background-removal.cjs").extractFrame(preview.previewPath, index, true);
       await fs.writeFile(thumbnailPath, thumbnail);
       frames.push({
         index,
@@ -1172,7 +1209,7 @@ ipcMain.handle("desktop:get-background-removal-frame", async (event, token, fram
   let framePath = preview.extractedFrames.get(frameIndex);
   if (!framePath) {
     framePath = path.join(preview.directory, "frame-" + frameIndex + ".png");
-    const frame = await extractFrame(preview.previewPath, frameIndex);
+    const frame = await require("./background-removal.cjs").extractFrame(preview.previewPath, frameIndex);
     await fs.writeFile(framePath, frame, { flag: "wx" });
     preview.extractedFrames.set(frameIndex, framePath);
   }
@@ -1429,18 +1466,24 @@ ipcMain.handle("desktop:move-floating-bubble", (event, x, y) => {
   return true;
 });
 
-ipcMain.handle("desktop:open-media-window", (event, mediaId) => {
-  if (!BrowserWindow.fromWebContents(event.sender)) throw new Error("Janela de origem inválida.");
+ipcMain.handle("desktop:open-media-window", (event, mediaId, isGif) => {
+  requireAppWindow(event);
   const id = Number(mediaId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("Identificador de mídia inválido.");
-  createDetachedWindow(`media:${id}`, "image", { media: String(id) });
-  return true;
+  if (typeof isGif !== "boolean") throw new Error("Tipo de mídia inválido.");
+  return openMediaWindow(id, isGif);
+});
+
+ipcMain.handle("desktop:get-memory-status", (event) => {
+  if (requireAppWindow(event) !== mainWindow) throw new Error("Janela de origem inválida.");
+  return readMemoryStatus();
 });
 
 ipcMain.handle("desktop:close-media-window", (event, mediaId) => {
   requireAppWindow(event);
   const id = Number(mediaId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("Identificador de mídia inválido.");
+  gifOverlay.remove(id);
   const window = windows.get(`media:${id}`);
   if (window && !window.isDestroyed()) window.close();
   return true;
@@ -1593,6 +1636,12 @@ ipcMain.on("desktop:close-window", (event) => {
 
 app.whenReady().then(async () => {
   await migrateLegacyUserData();
+  gifOverlay = createGifOverlay({
+    webPreferences,
+    readBounds: id => readMediaBounds(`media:${id}`),
+    saveBounds: (id, bounds) => persistMediaBounds(`media:${id}`, bounds),
+    onClosed: notifyMediaClosed
+  });
   await loadBrowserSites();
   try {
     registerGlobalShortcuts();

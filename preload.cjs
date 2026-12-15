@@ -11,7 +11,16 @@ contextBridge.exposeInMainWorld("meuEspacoDesktop", {
     if (typeof callback !== "function") throw new TypeError("Callback de estado inválido.");
     ipcRenderer.on("desktop:widget-status", (_event, kind, detached) => callback(kind, detached));
   },
-  openMediaWindow: (mediaId) => ipcRenderer.invoke("desktop:open-media-window", mediaId),
+  openMediaWindow: (mediaId, isGif) => ipcRenderer.invoke("desktop:open-media-window", mediaId, isGif),
+  getMemoryStatus: () => ipcRenderer.invoke("desktop:get-memory-status"),
+  getGifOverlay: () => ipcRenderer.invoke("desktop:get-gif-overlay"),
+  onGifOverlayState: (callback) => {
+    if (typeof callback !== "function") throw new TypeError("Callback de GIF inválido.");
+    ipcRenderer.on("desktop:gif-overlay-state", (_event, items) => callback(items));
+  },
+  updateGifBounds: (id, bounds, save) => ipcRenderer.send("desktop:update-gif-bounds", id, bounds, save),
+  beginGifDrag: (id) => ipcRenderer.send("desktop:begin-gif-drag", id),
+  removeOverlayGif: (id) => ipcRenderer.send("desktop:remove-overlay-gif", id),
   resizeMediaWindow: (width, height, isSticker) =>
     ipcRenderer.invoke("desktop:resize-media-window", width, height, isSticker),
   moveMediaWindowBy: (deltaX, deltaY) =>

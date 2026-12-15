@@ -1,6 +1,6 @@
 # Mult-tools
 
-**Versão atual: 1.0.34**
+**Versão atual: 1.0.37**
 
 O **Mult-tools** é um painel pessoal para Windows feito com Electron. Ele reúne pequenos recursos — como relógio, notas e tarefas — em uma janela principal. Também permite destacar recursos em janelas flutuantes e manter imagens, GIFs ou vídeos visíveis enquanto você usa outros programas.
 
@@ -70,7 +70,7 @@ Com as dependências instaladas, execute:
 npm run dist
 ```
 
-O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Mult-tools 1.0.34.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
+O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Mult-tools 1.0.37.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
 
 ## Como o projeto está organizado
 
@@ -171,6 +171,12 @@ Escolha uma imagem PNG, JPG, GIF, WebP ou BMP. Clique na prévia para capturar a
 Guarda uma lista no campo `tasks`. Cada item tem texto e um indicador `done`. Ao marcar ou remover um item, o módulo persiste a lista e redesenha `task-list`. Também atualiza a lista quando recebe alterações feitas em outra janela.
 
 ### Galeria — `renderer/features/media.js`
+
+No aplicativo desktop, clique em **Ver GIF** para reproduzir uma prévia na Galeria. Os GIFs destacados são desenhados na mesma janela transparente, com uma área de interação por GIF. Cada um mantém o ritmo gravado no arquivo. Arraste para mover, use o canto inferior direito para redimensionar ou abra o menu de contexto para fechar um GIF. Em **Atalhos globais**, configure **Mostrar ou ocultar GIFs flutuantes** para alternar a visibilidade do grupo.
+
+### Memória RAM
+
+A aba **Memória RAM** mostra o conjunto residente reportado pelos processos do Electron. Arraste os controles ou digite uma meta em MiB para o aplicativo ou para cada ferramenta com medição disponível. As metas ficam salvas nas preferências e destacam o consumo quando atingidas. Use `0` para desligar um aviso. Os processos sem medição isolada aparecem em conjunto no painel ou em **Processos compartilhados**, e as metas deixam todas as ferramentas e animações rodando.
 
 No aplicativo Electron, chama `desktop.chooseMediaFiles()` para abrir o seletor nativo e armazena referências aos arquivos selecionados. A galeria não copia os arquivos de mídia para o aplicativo. Cada janela de mídia guarda posição e tamanho na pasta de dados do aplicativo ao fechar. O GIF pode ser movido pela animação e redimensionado pelo canto inferior direito. Use o menu do botão direito ou `Esc` para fechar. No navegador, a posição dos adesivos dentro do painel fica em `looseMedia`.
 
