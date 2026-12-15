@@ -1,6 +1,6 @@
 # Mult-tools
 
-**Versão atual: 1.0.32**
+**Versão atual: 1.0.34**
 
 O **Mult-tools** é um painel pessoal para Windows feito com Electron. Ele reúne pequenos recursos — como relógio, notas e tarefas — em uma janela principal. Também permite destacar recursos em janelas flutuantes e manter imagens, GIFs ou vídeos visíveis enquanto você usa outros programas.
 
@@ -37,13 +37,13 @@ O aplicativo também pode abrir o painel em um navegador, mas essa versão não 
 | Comparar códigos | Compara textos colados/digitados ou pares de dois ou três arquivos de texto/código em uma tela própria, sem alterar os originais. |
 | Remover fundo | Mostra a prévia antes de salvar e permite editar com pincéis cada quadro de um GIF animado, preservando a animação. |
 | Tarefas | Permite adicionar tarefas, marcá-las como concluídas e removê-las. |
-| Galeria | Abre imagens, GIFs e vídeos escolhidos no computador. GIFs abertos mostram somente a animação com fundo transparente; clique com o botão direito para abrir as opções de diminuir, restaurar o tamanho e fechar. Arraste para mover. |
+| Galeria | Abre imagens, GIFs e vídeos escolhidos no computador. Arraste o GIF flutuante para mover ou use o canto inferior direito para redimensionar. O GIF inteiro se ajusta à janela mantendo a proporção. Use o menu do botão direito para fechar. A posição e o tamanho são recuperados ao reabrir. |
 | Gerador de senhas | Cria senhas de 8 a 128 caracteres, com opções de maiúsculas, minúsculas, números e símbolos. |
 | Dados de RPG | Rola dados de 4, 6, 8, 10, 12, 20 ou 100 lados, individualmente ou em grupos de até 20. |
 | Aparência | Permite escolher imagem de fundo, enquadramento, escurecimento, cor de destaque, tema claro/escuro e transparência dos widgets. |
 | Busca de funcionalidades | Filtra a lista da aba **Todas as funcionalidades** pelo nome e pela descrição, sem diferenciar acentos. |
 | Atalhos globais | Permite configurar uma combinação de teclado por funcionalidade para abri-la mesmo quando o Mult-tools está em segundo plano. |
-| Painel e janelas | Controla as abas, a visibilidade dos recursos e suas janelas flutuantes; qualquer janela flutuante pode ser reduzida a uma bolinha clicável no canto da tela. Também configura o atalho para fechar as janelas. |
+| Painel e janelas | Controla as abas, a visibilidade dos recursos e suas janelas flutuantes. Widgets como o bloco de notas podem ser reduzidos a uma bolinha clicável no canto da tela. Também configura o atalho para fechar as janelas. |
 | Navegador flutuante | Abre páginas HTTP/HTTPS em abas, pesquisa na web e oferece voltar, avançar e recarregar. Permite guardar sites padrão e atalhos globais por site. |
 | Personagem companheiro | Exibe um companheiro sem bloquear cliques, com até cinco estados PNG, falas ilimitadas, importação JSON, pontos de toque e imagens PNG de comidas ou itens favoritos. Reações podem ser ligadas às ferramentas, aos cumprimentos por horário e, com consentimento, a Steam, VS Code, bloco de notas e abas anônimas. |
 
@@ -70,7 +70,7 @@ Com as dependências instaladas, execute:
 npm run dist
 ```
 
-O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Mult-tools 1.0.32.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
+O Electron Builder gera o instalador NSIS na pasta `dist`, com nome parecido com `Mult-tools 1.0.34.exe`. A versão no nome vem do campo `version` em `package.json`; aumente esse campo antes de gerar uma nova versão para que o arquivo tenha o número correto.
 
 ## Como o projeto está organizado
 
@@ -172,7 +172,7 @@ Guarda uma lista no campo `tasks`. Cada item tem texto e um indicador `done`. Ao
 
 ### Galeria — `renderer/features/media.js`
 
-No aplicativo Electron, chama `desktop.chooseMediaFiles()` para abrir o seletor nativo e armazena referências aos arquivos selecionados. A galeria não copia os arquivos de mídia para o aplicativo. Pode manter uma mídia aberta como adesivo; a posição desses adesivos é guardada em `looseMedia`. Janelas de GIF mostram apenas a animação: arraste o GIF para mover a janela, dê duplo clique para minimizá-la na bolinha redonda e use `Esc` para fechá-la.
+No aplicativo Electron, chama `desktop.chooseMediaFiles()` para abrir o seletor nativo e armazena referências aos arquivos selecionados. A galeria não copia os arquivos de mídia para o aplicativo. Cada janela de mídia guarda posição e tamanho na pasta de dados do aplicativo ao fechar. O GIF pode ser movido pela animação e redimensionado pelo canto inferior direito. Use o menu do botão direito ou `Esc` para fechar. No navegador, a posição dos adesivos dentro do painel fica em `looseMedia`.
 
 No modo de navegador, os arquivos ficam em memória durante a sessão. O módulo também mantém compatibilidade para ler ou remover itens importados por versões antigas que usavam IndexedDB.
 

@@ -352,26 +352,17 @@
         var gifMenu = document.createElement("div");
         gifMenu.className = "gif-context-menu";
         gifMenu.hidden = true;
-        var gifResizeButton = document.createElement("button");
-        gifResizeButton.type = "button";
-        gifResizeButton.textContent = "Diminuir";
         var gifCloseButton = document.createElement("button");
         gifCloseButton.type = "button";
         gifCloseButton.textContent = "Fechar";
-        gifMenu.append(gifResizeButton, gifCloseButton);
+        gifMenu.append(gifCloseButton);
         detachedMediaView.appendChild(gifMenu);
-        gifResizeButton.addEventListener("click", function () {
-          detachedMediaView.classList.toggle("gif-compact-frame");
-          gifResizeButton.textContent = detachedMediaView.classList.contains("gif-compact-frame") ? "Restaurar fundo" : "Diminuir";
-          gifMenu.hidden = true;
-        });
         gifCloseButton.addEventListener("click", function () { desktop.closeWindow(); });
         detachedMediaView.addEventListener("contextmenu", function (event) {
           event.preventDefault();
           gifMenu.hidden = false;
-          var rect = detachedMediaView.getBoundingClientRect();
-          gifMenu.style.left = Math.max(4, Math.min(event.clientX, rect.width - 150)) + "px";
-          gifMenu.style.top = Math.max(4, Math.min(event.clientY, rect.height - 100)) + "px";
+          gifMenu.style.left = Math.max(0, Math.min(event.clientX, window.innerWidth - gifMenu.offsetWidth)) + "px";
+          gifMenu.style.top = Math.max(0, Math.min(event.clientY, window.innerHeight - gifMenu.offsetHeight)) + "px";
         });
         document.addEventListener("pointerdown", function (event) {
           if (!gifMenu.contains(event.target)) gifMenu.hidden = true;
@@ -416,7 +407,15 @@
           var deltaY = event.screenY - drag.lastY;
           drag.lastX = event.screenX;
           drag.lastY = event.screenY;
-          if (!drag.moved && Math.hypot(event.screenX - drag.startX, event.screenY - drag.startY) < 3) return;
+          if (!drag.moved) {
+            deltaX = event.screenX - drag.startX;
+            deltaY = event.screenY - drag.startY;
+            if (Math.hypot(deltaX, deltaY) < 3) return;
+            // Keep the GIF's rendered size stable if Windows rounds the window bounds during a move.
+            var size = preview.getBoundingClientRect();
+            preview.style.setProperty("--gif-width", size.width + "px");
+            preview.style.setProperty("--gif-height", size.height + "px");
+          }
           drag.moved = true;
           queuedDeltaX += deltaX;
           queuedDeltaY += deltaY;
@@ -426,10 +425,14 @@
           }
         });
         function finishGifDrag(event) {
-          if (drag && event.pointerId === drag.pointerId) drag = null;
+          if (!drag || event.pointerId !== drag.pointerId) return;
+          drag = null;
+          preview.style.removeProperty("--gif-width");
+          preview.style.removeProperty("--gif-height");
         }
         preview.addEventListener("pointerup", finishGifDrag);
         preview.addEventListener("pointercancel", finishGifDrag);
+        preview.addEventListener("lostpointercapture", finishGifDrag);
         document.addEventListener("keydown", function (event) {
           if (event.key === "Escape") desktop.closeWindow();
         });

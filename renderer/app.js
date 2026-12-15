@@ -33,15 +33,15 @@
     handle.addEventListener("pointerdown", function (event) {
       if (event.button !== 0) return;
       event.preventDefault();
-      startX = event.clientX;
-      startY = event.clientY;
+      startX = event.screenX;
+      startY = event.screenY;
       startWidth = window.innerWidth;
       startHeight = window.innerHeight;
       handle.setPointerCapture(event.pointerId);
     });
     handle.addEventListener("pointermove", function (event) {
       if (!handle.hasPointerCapture(event.pointerId)) return;
-      desktop.resizeWindow(startWidth + event.clientX - startX, startHeight + event.clientY - startY);
+      desktop.resizeWindow(startWidth + event.screenX - startX, startHeight + event.screenY - startY);
     });
   }
 
@@ -64,17 +64,7 @@
       detachedMediaClose.addEventListener("click", function () {
         if (desktop) desktop.closeWindow();
       });
-      var detachedMediaMinimize = document.createElement("button");
-      detachedMediaMinimize.className = "detached-window-minimize";
-      detachedMediaMinimize.type = "button";
-      detachedMediaMinimize.textContent = "−";
-      detachedMediaMinimize.setAttribute("aria-label", "Minimizar janela de mídia");
-      detachedMediaMinimize.addEventListener("click", function () {
-        desktop.minimizeWindow().catch(function (error) {
-          console.error("Não foi possível minimizar a janela de mídia:", error);
-        });
-      });
-      detachedMediaHeader.append(detachedMediaTitle, detachedMediaMinimize, detachedMediaClose);
+      detachedMediaHeader.append(detachedMediaTitle, detachedMediaClose);
       detachedMediaBody = document.createElement("div");
       detachedMediaBody.className = "detached-media-body";
       var mediaResizeHandle = document.createElement("div");
@@ -117,7 +107,7 @@
     }
   }
 
-  if (desktop && (detachedWidget || detachedMediaId) && noteMiniBubble && detachedWidget !== "character") {
+  if (desktop && detachedWidget && noteMiniBubble) {
     var bubblePointer = null;
     var bubbleDragged = false;
     var bubbleMovePending = false;
@@ -131,20 +121,13 @@
       pdf: ["▣", "Leitor de PDF"],
       compare: ["<>", "Comparar códigos"],
       browser: ["◎", "Navegador"],
-      "background-removal": ["✂", "Remover fundo"],
-      image: ["▧", "Mídia"]
+      "background-removal": ["✂", "Remover fundo"]
     };
-    var bubbleKind = detachedMediaId ? "image" : detachedWidget;
-    var bubbleDetails = bubbleKinds[bubbleKind] || ["•", "Funcionalidade"];
+    var bubbleDetails = bubbleKinds[detachedWidget] || ["•", "Funcionalidade"];
     noteMiniBubble.textContent = bubbleDetails[0];
     noteMiniBubble.setAttribute("aria-label", "Reabrir " + bubbleDetails[1].toLowerCase());
     noteMiniBubble.title = "Reabrir " + bubbleDetails[1].toLowerCase();
     desktop.onFloatingBubbleState(function (visible) {
-      if (detachedMediaId) {
-        document.body.classList.remove("floating-bubble-mode");
-        noteMiniBubble.hidden = true;
-        return;
-      }
       document.body.classList.toggle("floating-bubble-mode", visible);
       noteMiniBubble.hidden = !visible;
     });

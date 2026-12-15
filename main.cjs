@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, clipboard, dialog, globalShortcut, ipcMain, screen, shell } = require("electron");
 const fs = require("node:fs/promises");
+const { readFileSync, writeFileSync, renameSync } = require("node:fs");
 const path = require("node:path");
 const { execFile } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
@@ -20,6 +21,8 @@ const browserSessions = new Map();
 const noteFilePaths = new WeakMap();
 const noteFileLineEndings = new WeakMap();
 const floatingBubbleRestoreBounds = new WeakMap();
+const initializedMediaWindows = new WeakSet();
+const mediaMoveSizes = new WeakMap();
 const backgroundRemovalPreviews = new Map();
 const widgetKinds = ["clock", "note", "tasks", "media", "password", "dice", "pdf", "compare", "browser", "background-removal", "character"];
 const noteTextExtensions = new Set([
@@ -509,7 +512,8 @@ function restoreFloatingBubble(window) {
   };
   floatingBubbleRestoreBounds.delete(window);
   window.setMinimumSize(savedState.minimum[0], savedState.minimum[1]);
-  window.setBounds(bounds);
+  if (initializedMediaWindows.has(window)) setMediaBounds(window, bounds);
+  else window.setBounds(bounds);
   window.webContents.send("desktop:floating-bubble-state", false);
   return true;
 }
@@ -550,6 +554,45 @@ function createMainWindow() {
   return window;
 }
 
+function mediaBoundsPath(key) {
+  return path.join(app.getPath("userData"), `media-window-${key.slice("media:".length)}.json`);
+}
+
+function readMediaBounds(key) {
+  try {
+    const bounds = JSON.parse(readFileSync(mediaBoundsPath(key), "utf8"));
+    if (bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
+        bounds.width > 0 && bounds.height > 0) return bounds;
+  } catch (error) {
+    if (error.code !== "ENOENT") console.error("Could not read media window bounds:", error);
+  }
+  return null;
+}
+
+function saveMediaBounds(key, window) {
+  if (!initializedMediaWindows.has(window)) return;
+  const bounds = floatingBubbleRestoreBounds.get(window)?.bounds ?? window.getBounds();
+  const size = mediaMoveSizes.get(window);
+  const filePath = mediaBoundsPath(key);
+  try {
+    writeFileSync(filePath + ".tmp", JSON.stringify({ ...bounds, ...size }), "utf8");
+    renameSync(filePath + ".tmp", filePath);
+  } catch (error) {
+    console.error("Could not save media window bounds:", error);
+  }
+}
+
+function setMediaBounds(window, bounds) {
+  window.setBounds(bounds);
+  const actual = window.getBounds();
+  const widthError = actual.width - bounds.width;
+  const heightError = actual.height - bounds.height;
+  // Windows can round the converted window edges outward at fractional DPI.
+  if (widthError || heightError) {
+    window.setSize(bounds.width - widthError, bounds.height - heightError);
+  }
+}
+
 function createDetachedWindow(key, kind, query) {
   const isMediaWindow = key.startsWith("media:");
   const existing = windows.get(key);
@@ -564,20 +607,21 @@ function createDetachedWindow(key, kind, query) {
   }
 
   const options = windowOptions[kind];
-  const area = screen.getPrimaryDisplay().workArea;
+  const savedBounds = isMediaWindow ? readMediaBounds(key) : null;
+  const area = (savedBounds ? screen.getDisplayMatching(savedBounds) : screen.getPrimaryDisplay()).workArea;
   const maxWidth = Math.floor(area.width * 0.65);
   const maxHeight = Math.floor(area.height * 0.65);
-  const width = Math.min(options.width, maxWidth);
-  const height = Math.min(options.height, maxHeight);
-  const minWidth = Math.min(options.minWidth, width);
-  const minHeight = Math.min(options.minHeight, height);
+  const width = Math.min(savedBounds?.width ?? options.width, maxWidth);
+  const height = Math.min(savedBounds?.height ?? options.height, maxHeight);
+  const minWidth = Math.min(savedBounds ? 80 : options.minWidth, width);
+  const minHeight = Math.min(savedBounds ? 60 : options.minHeight, height);
   const offset = (windows.size % 5) * 34;
   const x = Math.max(area.x, Math.min(
-    area.x + Math.round((area.width - width) / 2) + offset,
+    savedBounds?.x ?? area.x + Math.round((area.width - width) / 2) + offset,
     area.x + area.width - width
   ));
   const y = Math.max(area.y, Math.min(
-    area.y + Math.round((area.height - height) / 2) + offset,
+    savedBounds?.y ?? area.y + Math.round((area.height - height) / 2) + offset,
     area.y + area.height - height
   ));
   const window = new BrowserWindow({
@@ -600,7 +644,16 @@ function createDetachedWindow(key, kind, query) {
     webPreferences: webPreferences()
   });
 
-  if (isMediaWindow) window.setAlwaysOnTop(true, "screen-saver");
+  if (isMediaWindow) {
+    window.setAlwaysOnTop(true, "screen-saver");
+    if (savedBounds) {
+      initializedMediaWindows.add(window);
+      setMediaBounds(window, { x, y, width, height });
+      mediaMoveSizes.set(window, { width, height });
+    }
+    window.on("will-resize", () => mediaMoveSizes.delete(window));
+    window.on("close", () => saveMediaBounds(key, window));
+  }
   if (kind === "character") {
     window.setAlwaysOnTop(true, "screen-saver");
   }
@@ -1327,6 +1380,9 @@ ipcMain.handle("desktop:minimize-window", (event) => {
   if (!window || !Array.from(windows.values()).includes(window)) {
     throw new Error("Somente uma janela flutuante pode ser minimizada.");
   }
+  if (Array.from(windows.entries()).some(([key, candidate]) =>
+    key.startsWith("media:") && candidate === window
+  )) return false;
   if (floatingBubbleRestoreBounds.has(window)) return true;
   floatingBubbleRestoreBounds.set(window, {
     bounds: window.getBounds(),
@@ -1401,9 +1457,12 @@ ipcMain.handle("desktop:move-media-window-by", (event, deltaX, deltaY) => {
     throw new Error("Deslocamento da janela de mídia inválido.");
   }
   const bounds = window.getBounds();
+  if (floatingBubbleRestoreBounds.has(window)) return false;
   const x = bounds.x + Math.round(deltaX);
   const y = bounds.y + Math.round(deltaY);
-  window.setPosition(x, y);
+  const size = mediaMoveSizes.get(window) ?? { width: bounds.width, height: bounds.height };
+  mediaMoveSizes.set(window, size);
+  setMediaBounds(window, { x, y, ...size });
   return true;
 });
 
@@ -1422,16 +1481,19 @@ ipcMain.handle("desktop:resize-media-window", (event, naturalWidth, naturalHeigh
   const workArea = screen.getDisplayMatching(window.getBounds()).workArea;
   const minWidth = isSticker ? 80 : 180;
   const minHeight = isSticker ? 60 : 100;
+  if (floatingBubbleRestoreBounds.has(window)) return window.getBounds();
+  window.setMinimumSize(minWidth, minHeight);
+  if (initializedMediaWindows.has(window)) return window.getBounds();
   const maxWidth = Math.max(minWidth, Math.floor(workArea.width * 0.65));
   const maxHeight = Math.max(minHeight, Math.floor(workArea.height * 0.65));
   const scale = Math.min(1, maxWidth / naturalWidth, maxHeight / naturalHeight);
   const width = Math.min(workArea.width, maxWidth, Math.max(minWidth, Math.ceil(naturalWidth * scale) + (isSticker ? 0 : 18)));
   const height = Math.min(workArea.height, maxHeight, Math.max(minHeight, Math.ceil(naturalHeight * scale) + (isSticker ? 0 : 58)));
-  window.setMinimumSize(minWidth, minHeight);
   const bounds = window.getBounds();
-  const x = bounds.x;
-  const y = bounds.y;
+  const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
+  const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height));
   window.setBounds({ x, y, width, height });
+  initializedMediaWindows.add(window);
   return { width, height };
 });
 
@@ -1445,6 +1507,7 @@ ipcMain.on("desktop:resize-window", (event, requestedWidth, requestedHeight) => 
     console.error("A floating window requested invalid dimensions.");
     return;
   }
+  if (floatingBubbleRestoreBounds.has(window)) return;
 
   const area = screen.getDisplayMatching(window.getBounds()).workArea;
   const minimum = window.getMinimumSize();
@@ -1455,6 +1518,7 @@ ipcMain.on("desktop:resize-window", (event, requestedWidth, requestedHeight) => 
   const bounds = window.getBounds();
   const x = Math.max(area.x, Math.min(bounds.x, area.x + area.width - width));
   const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - height));
+  mediaMoveSizes.delete(window);
   window.setBounds({ x, y, width, height });
 });
 
